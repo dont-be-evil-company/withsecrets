@@ -669,55 +669,29 @@ The following providers are supported:
 
 ### Bitwarden Secrets Manager (bitwarden)
 
-withsecrets supports Bitwarden Secrets Manager via the official Bitwarden Go SDK. To use Bitwarden:
+withsecrets reads Bitwarden Secrets Manager with the official Go SDK, using the same access token, config, and session state as the `bws` CLI. Log in the way you already log in for `bws`. There is no separate withsecrets token.
 
-1. **Authentication & organization**
+1. **Authentication**
 
-   Configure an access token and organization ID:
-
-   ```sh
-   export BITWARDEN_ACCESS_TOKEN="your-access-token" # or ACCESS_TOKEN
-   export BITWARDEN_ORGANIZATION_ID="your-organization-id"
-   ```
-
-   You can also set the organization ID in your `ws.yaml` via the `project` field when using the
-   `bitwarden` provider; that value is treated as the Bitwarden organization ID.
-
-2. **Self-hosted Bitwarden (optional)**
-
-   To use a self-hosted Bitwarden instance, configure:
+   Export the machine-account access token `bws` uses:
 
    ```sh
-   export BITWARDEN_API_URL="https://your-bitwarden.example.com/api"
-   export BITWARDEN_IDENTITY_URL="https://your-bitwarden.example.com/identity"
+   export BWS_ACCESS_TOKEN="0.48c78342-1635-48a6-accd-afbe01336365.C0tMmQqHnAp1h0gL8bngprlPOYutt0:B3h5D+YgLvFiQhWkIq6Bow=="
    ```
 
-3. **Persisting Bitwarden state (optional)**
+   `bws` requires this variable on every run. The state file caches the session derived from it; it is not a login by itself.
 
-   By default, withsecrets authenticates the Bitwarden SDK on each run using your access token only. If you
-   want the SDK to reuse its own state between runs (for example to avoid re-initializing some
-   internal session data), you can point it at a state file:
+2. **Server and session**
+
+   Bitwarden Cloud (US) needs no extra configuration. For EU or a self-hosted server, point `bws` at that server. withsecrets reads the file `bws` writes:
 
    ```sh
-   export BITWARDEN_STATE_FILE="$HOME/.local/share/withsecrets/bitwarden_state.json"
+   bws config server-base https://vault.bitwarden.eu
    ```
 
-   When this variable is set:
+   That saves `~/.config/bws/config`. withsecrets also honors `BWS_CONFIG_FILE`, `BWS_PROFILE`, and `BWS_SERVER_URL`. The session state file is `~/.config/bws/state/<access-token-id>` unless the profile sets `state_opt_out`. A `bws config state-dir` path is reused as well.
 
-   - The Bitwarden SDK will create or update the file itself when withsecrets calls `AccessTokenLogin`.
-   - Subsequent withsecrets runs will pass the same state file to the SDK so it can reuse whatever it
-     stored there.
-
-   **Recommendations:**
-
-   - Treat the state file as sensitive: keep it outside your repo and out of version control.
-   - Prefer a user-scoped **data** directory such as:
-     - Linux/macOS: `~/.local/share/withsecrets/bitwarden_state.json`
-     - Windows (PowerShell): `"$Env:LOCALAPPDATAwithsecretsbitwarden_state.json"`
-   - You still need a valid Bitwarden access token; the state file complements it rather than
-     replacing it.
-
-4. **Configuration**
+3. **Configuration**
 
    In your `ws.yaml`, specify the Bitwarden provider. The `secret-key` entries must refer to
    Bitwarden **secret IDs**:
@@ -725,8 +699,6 @@ withsecrets supports Bitwarden Secrets Manager via the official Bitwarden Go SDK
    ```yaml
    default:
      provider: bitwarden
-     # Optional: if omitted, BITWARDEN_ORGANIZATION_ID must be set
-     project: "your-bitwarden-organization-id"
      env:
        DATABASE_URL:
          secret-key: "bitwarden-secret-id-for-database-url"
@@ -735,6 +707,8 @@ withsecrets supports Bitwarden Secrets Manager via the official Bitwarden Go SDK
        SOME_HARD_CODED_ENV:
          value: "hard-coded-value"
    ```
+
+   `project` is optional. Fetches do not use it. When it is set, `ws test` lists secrets in that organization and prints an example.
 
    > **Note**
    >

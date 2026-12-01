@@ -2,50 +2,40 @@ package secrets
 
 import (
 	"context"
-	"os"
+	"strings"
 	"testing"
 )
 
-func TestNewBitwardenManager_MissingEnv(t *testing.T) {
-	ctx := context.Background()
+func TestNewBitwardenManager_MissingToken(t *testing.T) {
+	isolateBWSEnv(t)
 
-	// Ensure relevant env vars are unset so we hit the validation path
-	os.Unsetenv("BITWARDEN_ORGANIZATION_ID")
-	os.Unsetenv("BITWARDEN_ACCESS_TOKEN")
-	os.Unsetenv("ACCESS_TOKEN")
-
-	manager, err := NewBitwardenManager(ctx, "")
+	manager, err := NewBitwardenManager(context.Background(), "")
 	if err == nil {
-		// If this unexpectedly succeeds, make sure we can close it cleanly
 		if manager != nil {
 			_ = manager.Close()
 		}
-		t.Fatalf("expected error when required Bitwarden env vars are missing")
+		t.Fatal("expected error when BWS_ACCESS_TOKEN is missing")
+	}
+	if !strings.Contains(err.Error(), "BWS_ACCESS_TOKEN") {
+		t.Fatalf("error = %v, want a message naming BWS_ACCESS_TOKEN", err)
 	}
 }
 
-func TestNewBitwardenManager_WithEnv(t *testing.T) {
-	ctx := context.Background()
+func TestNewBitwardenManager_RejectsOldTokenEnvBeforeSDK(t *testing.T) {
+	isolateBWSEnv(t)
+	t.Setenv("BITWARDEN_ACCESS_TOKEN", sampleBWSToken)
+	t.Setenv("ACCESS_TOKEN", sampleBWSToken)
+	t.Setenv("BITWARDEN_ORGANIZATION_ID", "org")
+	t.Setenv("BWS_ACCESS_TOKEN", "not-a-bws-token")
 
-	// Set fake env vars; the SDK may still fail to initialize (e.g. missing native libs),
-	// which is acceptable in this test - we just care that we don't panic.
-	os.Setenv("BITWARDEN_ORGANIZATION_ID", "test-org")
-	os.Setenv("BITWARDEN_ACCESS_TOKEN", "test-token")
-	defer os.Unsetenv("BITWARDEN_ORGANIZATION_ID")
-	defer os.Unsetenv("BITWARDEN_ACCESS_TOKEN")
-
-	manager, err := NewBitwardenManager(ctx, "")
-	if err != nil {
-		// In CI or local dev without Bitwarden SDK/native libs, an error is expected.
-		t.Logf("Bitwarden manager could not be created in this environment (expected in tests): %v", err)
-		return
+	_, err := NewBitwardenManager(context.Background(), "org")
+	if err == nil {
+		t.Fatal("expected a token error")
 	}
-
-	if manager == nil {
-		t.Fatal("expected Bitwarden manager to be created")
+	if strings.Contains(err.Error(), "failed to create Bitwarden client") || strings.Contains(err.Error(), "failed to authenticate") {
+		t.Fatalf("malformed token reached the SDK: %v", err)
 	}
-
-	if cerr := manager.Close(); cerr != nil {
-		t.Fatalf("expected Bitwarden manager to close without error, got: %v", cerr)
+	if !strings.Contains(err.Error(), "invalid BWS_ACCESS_TOKEN") {
+		t.Fatalf("error = %v, want invalid BWS_ACCESS_TOKEN", err)
 	}
 }

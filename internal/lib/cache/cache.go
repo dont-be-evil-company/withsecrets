@@ -10,8 +10,12 @@ import (
 	"time"
 
 	"github.com/dont-be-evil-company/withsecrets/internal/lib/log"
-	_ "github.com/mattn/go-sqlite3"
+	_ "modernc.org/sqlite"
 )
+
+// sqliteDriver is the modernc.org/sqlite database/sql name. It keeps the
+// cache pure Go so callers such as kulala-core do not need cgo.
+const sqliteDriver = "sqlite"
 
 const sqliteDateTime = "2006-01-02 15:04:05"
 
@@ -49,7 +53,7 @@ func NewCache() (*Cache, error) {
 	logger.Debug("Opening cache database", "path", dbPath)
 
 	// Open database
-	db, err := sql.Open("sqlite3", dbPath)
+	db, err := sql.Open(sqliteDriver, dbPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open cache database: %w", err)
 	}

@@ -301,49 +301,24 @@ func (f *SecretManagerFactory) TestAuthorization(ctx context.Context, provider s
 	}
 }
 
-// TestBitwardenAuthorization tests Bitwarden connection and permissions
+// TestBitwardenAuthorization tests Bitwarden connection and permissions.
+// Login uses the same BWS_ACCESS_TOKEN, config, and state file as the bws CLI.
+// projectID, when set, is the organization id passed to Secrets().List.
 func TestBitwardenAuthorization(ctx context.Context, projectID string) (*AuthorizationTestResult, error) {
 	result := &AuthorizationTestResult{
 		Provider:  "bitwarden",
 		ProjectID: projectID,
 	}
 
-	// Determine organization ID (from projectID or env)
-	organizationID := projectID
-	if organizationID == "" {
-		organizationID = os.Getenv("BITWARDEN_ORGANIZATION_ID")
-	}
-	if organizationID == "" {
+	creds, err := loadBWSCredentials()
+	if err != nil {
 		result.Authenticated = false
-		result.ErrorMessage = "Bitwarden organization ID is required. Set BITWARDEN_ORGANIZATION_ID or configure 'project' for the environment."
-		result.CredentialsInfo = "Missing organization ID."
+		result.ErrorMessage = err.Error()
+		result.CredentialsInfo = "Missing or invalid Bitwarden credentials."
 		return result, nil
 	}
 
-	accessToken := os.Getenv("BITWARDEN_ACCESS_TOKEN")
-	if accessToken == "" {
-		accessToken = os.Getenv("ACCESS_TOKEN")
-	}
-	if accessToken == "" {
-		result.Authenticated = false
-		result.ErrorMessage = "Bitwarden access token is required. Set BITWARDEN_ACCESS_TOKEN or ACCESS_TOKEN."
-		result.CredentialsInfo = "Missing access token."
-		return result, nil
-	}
-
-	var apiURLPtr *string
-	if apiURL := os.Getenv("BITWARDEN_API_URL"); apiURL != "" {
-		apiURLCopy := apiURL
-		apiURLPtr = &apiURLCopy
-	}
-
-	var identityURLPtr *string
-	if identityURL := os.Getenv("BITWARDEN_IDENTITY_URL"); identityURL != "" {
-		identityURLCopy := identityURL
-		identityURLPtr = &identityURLCopy
-	}
-
-	client, err := sdk.NewBitwardenClient(apiURLPtr, identityURLPtr)
+	client, err := sdk.NewBitwardenClient(creds.apiURL, creds.identityURL)
 	if err != nil {
 		result.Authenticated = false
 		result.ErrorMessage = fmt.Sprintf("Failed to create Bitwarden client: %v", err)
@@ -352,8 +327,7 @@ func TestBitwardenAuthorization(ctx context.Context, projectID string) (*Authori
 	}
 	defer client.Close()
 
-	// Try logging in with the access token
-	if err := client.AccessTokenLogin(accessToken, nil); err != nil {
+	if err := client.AccessTokenLogin(creds.accessToken, creds.stateFile); err != nil {
 		result.Authenticated = false
 		result.ErrorMessage = fmt.Sprintf("Failed to authenticate with Bitwarden: %v", err)
 		result.CredentialsInfo = "Access token login failed."
@@ -361,19 +335,21 @@ func TestBitwardenAuthorization(ctx context.Context, projectID string) (*Authori
 	}
 
 	result.Authenticated = true
-	result.CredentialsInfo = "Successfully authenticated with Bitwarden."
+	result.HasPermissions = true
+	result.CredentialsInfo = "Successfully authenticated with Bitwarden using BWS_ACCESS_TOKEN."
 
-	// Try listing secrets to verify access
-	secrets, err := client.Secrets().List(organizationID)
+	if projectID == "" {
+		return result, nil
+	}
+
+	secrets, err := client.Secrets().List(projectID)
 	if err != nil {
 		result.HasPermissions = false
 		result.ErrorMessage = fmt.Sprintf("Authenticated, but could not list Bitwarden secrets: %v", err)
 		return result, nil
 	}
 
-	result.HasPermissions = true
 	if secrets != nil && len(secrets.Data) > 0 {
-		// Use the first secret's key as an example
 		result.ExampleSecret = secrets.Data[0].Key
 		result.CredentialsInfo += fmt.Sprintf(" Example secret found: %s", secrets.Data[0].Key)
 	} else {

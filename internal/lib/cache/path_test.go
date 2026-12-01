@@ -5,14 +5,12 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
-
-	_ "github.com/mattn/go-sqlite3"
 )
 
 func newTestCache(t *testing.T) *Cache {
 	t.Helper()
 	dir := t.TempDir()
-	db, err := sql.Open("sqlite3", filepath.Join(dir, "db.sqlite"))
+	db, err := sql.Open(sqliteDriver, filepath.Join(dir, "db.sqlite"))
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}

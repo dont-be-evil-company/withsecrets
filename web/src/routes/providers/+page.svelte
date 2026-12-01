@@ -114,20 +114,19 @@
 					<div class="card bg-base-200">
 						<div class="card-body">
 							<ClickableHeadline level={3} id="bitwarden-authentication" className="card-title"
-								>1. Authentication & Organization</ClickableHeadline
+								>1. Authentication</ClickableHeadline
 							>
 							<p class="mb-4">
-								Configure a Bitwarden Secrets Manager access token and organization ID:
+								withsecrets uses the same machine-account access token as the <code>bws</code> CLI.
+								There is no separate withsecrets token:
 							</p>
 							<CodeBlock
 								lang="bash"
-								code={`export BITWARDEN_ACCESS_TOKEN="your-access-token"    # or ACCESS_TOKEN
-export BITWARDEN_ORGANIZATION_ID="your-organization-id"`}
+								code={`export BWS_ACCESS_TOKEN="0.48c78342-1635-48a6-accd-afbe01336365.C0tMmQqHnAp1h0gL8bngprlPOYutt0:B3h5D+YgLvFiQhWkIq6Bow=="`}
 							/>
 							<p class="mt-4 text-sm">
-								You can also set the organization ID in your <code>ws.yaml</code> via the
-								<code>project</code> field when using the <code>bitwarden</code> provider; that value
-								is treated as the Bitwarden organization ID.
+								<code>bws</code> requires <code>BWS_ACCESS_TOKEN</code> on every run. The state file
+								caches the session derived from that token; it is not a login by itself.
 							</p>
 						</div>
 					</div>
@@ -135,31 +134,24 @@ export BITWARDEN_ORGANIZATION_ID="your-organization-id"`}
 					<div class="card bg-base-200">
 						<div class="card-body">
 							<ClickableHeadline level={3} id="bitwarden-self-hosted" className="card-title"
-								>2. Self-hosted Bitwarden (optional)</ClickableHeadline
+								>2. Server and session</ClickableHeadline
 							>
 							<p class="mb-4">
-								To use a self-hosted Bitwarden instance, configure the API and identity URLs:
+								Bitwarden Cloud (US) needs no extra configuration. For EU or a self-hosted server,
+								point <code>bws</code> at that server. withsecrets reads the file <code>bws</code>
+								writes:
 							</p>
 							<CodeBlock
 								lang="bash"
-								code={`export BITWARDEN_API_URL="https://your-bitwarden.example.com/api"
-export BITWARDEN_IDENTITY_URL="https://your-bitwarden.example.com/identity"`}
+								code={`bws config server-base https://vault.bitwarden.eu`}
 							/>
 							<p class="mt-4 text-sm">
-								Optional: if you want the Bitwarden SDK to reuse its own state between withsecrets
-								runs (for example, to avoid re-initializing some internal session data), you can
-								point it at a state file. The SDK will create and maintain this file itself:
-							</p>
-							<CodeBlock
-								lang="bash"
-								code={`export BITWARDEN_STATE_FILE="$HOME/.local/share/withsecrets/bitwarden_state.json"`}
-							/>
-							<p class="mt-2 text-sm">
-								Treat this file as sensitive: keep it outside version control and in a user-scoped
-								data directory (for example, <code>~/.local/share/withsecrets</code> on Linux/macOS
-								or
-								<code>%LOCALAPPDATA%\withsecrets</code> on Windows). You still need a valid Bitwarden
-								access token; the state file complements it rather than replacing it.
+								That saves <code>~/.config/bws/config</code>. withsecrets also honors
+								<code>BWS_CONFIG_FILE</code>, <code>BWS_PROFILE</code>, and
+								<code>BWS_SERVER_URL</code>. The session state file is
+								<code>~/.config/bws/state/&lt;access-token-id&gt;</code> unless the profile sets
+								<code>state_opt_out</code>. A <code>bws config state-dir</code> path is reused as
+								well.
 							</p>
 						</div>
 					</div>
@@ -176,8 +168,6 @@ export BITWARDEN_IDENTITY_URL="https://your-bitwarden.example.com/identity"`}
 								meta="path=ws.yaml"
 								code={`default:
   provider: bitwarden
-  # Optional: if omitted, BITWARDEN_ORGANIZATION_ID must be set
-  project: "your-bitwarden-organization-id"
   env:
     DATABASE_URL:
       secret-key: "bitwarden-secret-id-for-database-url"
@@ -187,6 +177,8 @@ export BITWARDEN_IDENTITY_URL="https://your-bitwarden.example.com/identity"`}
       value: "hard-coded-value"`}
 							/>
 							<p class="mt-4 text-sm">
+								<code>project</code> is optional. Fetches do not use it. When it is set,
+								<code>ws test</code> lists secrets in that organization and prints an example.
 								<strong>Note:</strong> Bitwarden support in withsecrets currently only supports
 								<code>secret-key</code> mappings (by secret ID). <code>secret-path</code> mappings
 								are not available for the <code>bitwarden</code> provider.

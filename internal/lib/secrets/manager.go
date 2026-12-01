@@ -93,8 +93,7 @@ func (f *SecretManagerFactory) CreateSecretManager(ctx context.Context, provider
 		// Local provider doesn't require any external configuration
 		return NewLocalManager(ctx)
 	case "bitwarden":
-		// Bitwarden uses its own organization concept; projectID is treated
-		// as the Bitwarden organization ID (or falls back to env vars).
+		// Authentication comes from BWS_ACCESS_TOKEN and the bws config.
 		return NewBitwardenManager(ctx, projectID)
 	default:
 		return nil, fmt.Errorf("unsupported cloud provider: %s", provider)
