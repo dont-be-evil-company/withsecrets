@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dont-be-evil-company/withsecrets/internal/lib/log"
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/lib/log"
 	_ "modernc.org/sqlite"
 )
 

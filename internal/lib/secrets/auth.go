@@ -8,7 +8,6 @@ import (
 
 	secretmanager "cloud.google.com/go/secretmanager/apiv1"
 	secretmanagerpb "cloud.google.com/go/secretmanager/apiv1/secretmanagerpb"
-	sdk "github.com/bitwarden/sdk-go/v2"
 	"golang.org/x/oauth2/google"
 	"google.golang.org/api/iterator"
 	"google.golang.org/api/option"
@@ -299,62 +298,4 @@ func (f *SecretManagerFactory) TestAuthorization(ctx context.Context, provider s
 	default:
 		return nil, fmt.Errorf("unsupported provider: %s", provider)
 	}
-}
-
-// TestBitwardenAuthorization tests Bitwarden connection and permissions.
-// Login uses the same BWS_ACCESS_TOKEN, config, and state file as the bws CLI.
-// projectID, when set, is the organization id passed to Secrets().List.
-func TestBitwardenAuthorization(ctx context.Context, projectID string) (*AuthorizationTestResult, error) {
-	result := &AuthorizationTestResult{
-		Provider:  "bitwarden",
-		ProjectID: projectID,
-	}
-
-	creds, err := loadBWSCredentials()
-	if err != nil {
-		result.Authenticated = false
-		result.ErrorMessage = err.Error()
-		result.CredentialsInfo = "Missing or invalid Bitwarden credentials."
-		return result, nil
-	}
-
-	client, err := sdk.NewBitwardenClient(creds.apiURL, creds.identityURL)
-	if err != nil {
-		result.Authenticated = false
-		result.ErrorMessage = fmt.Sprintf("Failed to create Bitwarden client: %v", err)
-		result.CredentialsInfo = "Unable to initialize Bitwarden SDK client."
-		return result, nil
-	}
-	defer client.Close()
-
-	if err := client.AccessTokenLogin(creds.accessToken, creds.stateFile); err != nil {
-		result.Authenticated = false
-		result.ErrorMessage = fmt.Sprintf("Failed to authenticate with Bitwarden: %v", err)
-		result.CredentialsInfo = "Access token login failed."
-		return result, nil
-	}
-
-	result.Authenticated = true
-	result.HasPermissions = true
-	result.CredentialsInfo = "Successfully authenticated with Bitwarden using BWS_ACCESS_TOKEN."
-
-	if projectID == "" {
-		return result, nil
-	}
-
-	secrets, err := client.Secrets().List(projectID)
-	if err != nil {
-		result.HasPermissions = false
-		result.ErrorMessage = fmt.Sprintf("Authenticated, but could not list Bitwarden secrets: %v", err)
-		return result, nil
-	}
-
-	if secrets != nil && len(secrets.Data) > 0 {
-		result.ExampleSecret = secrets.Data[0].Key
-		result.CredentialsInfo += fmt.Sprintf(" Example secret found: %s", secrets.Data[0].Key)
-	} else {
-		result.CredentialsInfo += " Successfully listed Bitwarden secrets (no secrets found)."
-	}
-
-	return result, nil
 }

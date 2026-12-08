@@ -1,4 +1,4 @@
-module github.com/dont-be-evil-company/withsecrets
+module github.com/dont-be-evil-company/withsecrets/v2
 
 go 1.25.8
 

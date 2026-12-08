@@ -11,7 +11,7 @@ tasks:
   build:
     env:
       VERSION: '{{dateInZone "20060102T150405Z" (now) "UTC"}}-local-dev'
-      GVPATH: github.com/dont-be-evil-company/withsecrets/internal/lib/version.VERSION
+      GVPATH: github.com/dont-be-evil-company/withsecrets/v2/internal/lib/version.VERSION
     desc: Build the project
     cmds:
       - echo "Building the project..."

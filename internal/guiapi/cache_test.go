@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dont-be-evil-company/withsecrets/internal/lib/cache"
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/lib/cache"
 	"github.com/stretchr/testify/require"
 )
 

@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/dont-be-evil-company/withsecrets/internal/guiapi"
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/guiapi"
 )
 
 const (

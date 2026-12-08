@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/dont-be-evil-company/withsecrets/internal/lib/log"
-	"github.com/dont-be-evil-company/withsecrets/internal/lib/version"
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/lib/log"
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/lib/version"
 	"github.com/spf13/cobra"
 )
 

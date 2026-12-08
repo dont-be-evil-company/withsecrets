@@ -5,8 +5,8 @@ import (
 	"log"
 	"os"
 
-	"github.com/dont-be-evil-company/withsecrets/cmd/ws"
-	"github.com/dont-be-evil-company/withsecrets/internal/lib/fileutils"
+	"github.com/dont-be-evil-company/withsecrets/v2/cmd/ws"
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/lib/fileutils"
 )
 
 func main() {

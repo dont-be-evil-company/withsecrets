@@ -5,8 +5,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/dont-be-evil-company/withsecrets/internal/config"
-	"github.com/dont-be-evil-company/withsecrets/internal/templates"
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/config"
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/templates"
 	"github.com/spf13/afero"
 )
 

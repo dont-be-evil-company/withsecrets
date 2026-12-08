@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/dont-be-evil-company/withsecrets/internal/config"
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/config"
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
 )

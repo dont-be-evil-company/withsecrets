@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/dont-be-evil-company/withsecrets/internal/lib/version"
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/lib/version"
 	"github.com/stretchr/testify/require"
 )
 

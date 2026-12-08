@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/dont-be-evil-company/withsecrets/internal/config"
-	"github.com/dont-be-evil-company/withsecrets/internal/tui"
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/config"
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/tui"
 	"github.com/spf13/cobra"
 )
 

@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/dont-be-evil-company/withsecrets/internal/config"
-	"github.com/dont-be-evil-company/withsecrets/internal/lib/log"
-	"github.com/dont-be-evil-company/withsecrets/internal/lib/version"
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/config"
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/lib/log"
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/lib/version"
 	"github.com/spf13/cobra"
 )
 

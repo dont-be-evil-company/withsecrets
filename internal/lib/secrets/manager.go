@@ -6,9 +6,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/dont-be-evil-company/withsecrets/internal/config"
-	"github.com/dont-be-evil-company/withsecrets/internal/lib/cache"
-	"github.com/dont-be-evil-company/withsecrets/internal/lib/log"
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/config"
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/lib/cache"
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/lib/log"
 )
 
 // SecretManager defines the interface for secret management operations

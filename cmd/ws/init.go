@@ -5,10 +5,10 @@ import (
 	"os"
 	"strings"
 
-	"github.com/dont-be-evil-company/withsecrets/internal/config"
-	"github.com/dont-be-evil-company/withsecrets/internal/lib/fileutils"
-	"github.com/dont-be-evil-company/withsecrets/internal/lib/log"
-	"github.com/dont-be-evil-company/withsecrets/internal/templates"
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/config"
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/lib/fileutils"
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/lib/log"
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/templates"
 	"github.com/spf13/cobra"
 )
 

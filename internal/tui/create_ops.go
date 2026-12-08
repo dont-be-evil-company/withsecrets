@@ -3,8 +3,8 @@ package tui
 import (
 	"strings"
 
-	"github.com/dont-be-evil-company/withsecrets/internal/config"
-	"github.com/dont-be-evil-company/withsecrets/internal/guiapi"
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/config"
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/guiapi"
 )
 
 type createInput struct {

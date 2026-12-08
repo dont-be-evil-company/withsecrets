@@ -4,7 +4,7 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/dont-be-evil-company/withsecrets/internal/lib/version"
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/lib/version"
 )
 
 var logLevel slog.Level = slog.LevelInfo
