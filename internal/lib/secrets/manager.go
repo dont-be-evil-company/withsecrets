@@ -102,13 +102,14 @@ func (f *SecretManagerFactory) CreateSecretManager(ctx context.Context, provider
 
 // GetSecretsForEnvironment retrieves all secrets and values for a given environment configuration
 func (f *SecretManagerFactory) GetSecretsForEnvironment(ctx context.Context, env *config.Environment) (map[string]string, error) {
-	values, _, err := f.GetSecretsForEnvironmentWithCache(ctx, env, "", "")
+	values, _, _, err := f.GetSecretsForEnvironmentWithCache(ctx, env, "", "")
 	return values, err
 }
 
 // GetSecretsForEnvironmentWithCache retrieves all secrets and values for a given environment configuration with caching.
 // The second return value maps env var names to original provider keys for path-expanded entries.
-func (f *SecretManagerFactory) GetSecretsForEnvironmentWithCache(ctx context.Context, env *config.Environment, configPath, envName string) (map[string]string, map[string]string, error) {
+// The third return value maps each resolved name to the YAML key that declared it.
+func (f *SecretManagerFactory) GetSecretsForEnvironmentWithCache(ctx context.Context, env *config.Environment, configPath, envName string) (map[string]string, map[string]string, map[string]string, error) {
 	logger := log.NewLogger()
 
 	// Initialize cache manager if config path is provided
@@ -166,12 +167,12 @@ func (f *SecretManagerFactory) GetSecretsForEnvironmentWithCache(ctx context.Con
 	// Try to restore a complete cached environment before contacting providers.
 	if cacheManager != nil && cacheEnabled && configPath != "" && envName != "" {
 		logger.Debug("Attempting to retrieve secrets from cache", "config_path", configPath, "env_name", envName)
-		if allSecrets, sourceRefs, ok := tryRestoreCachedEnvironment(logger, cacheManager, env, envItems, configPath, envName); ok {
+		if allSecrets, sourceRefs, declaringKeys, ok := tryRestoreCachedEnvironment(logger, cacheManager, env, envItems, configPath, envName); ok {
 			logger.Debug("All secrets retrieved from cache", "count", len(allSecrets))
-			applyStaticValues(allSecrets, envItems)
+			applyStaticValues(allSecrets, declaringKeys, envItems)
 			interpolateAll(allSecrets)
 			_ = cacheManager.Close()
-			return allSecrets, sourceRefs, nil
+			return allSecrets, sourceRefs, declaringKeys, nil
 		}
 		logger.Debug("Not all secrets found in cache, fetching from providers")
 	}
@@ -246,6 +247,7 @@ func (f *SecretManagerFactory) GetSecretsForEnvironmentWithCache(ctx context.Con
 	// Fetch secrets from each provider
 	allSecrets := make(map[string]string)
 	sourceRefs := make(map[string]string)
+	declaringKeys := make(map[string]string)
 	secretPathCaptures := make(map[string]*capturedPathMapping)
 	paramPathCaptures := make(map[string]*capturedPathMapping)
 
@@ -277,6 +279,7 @@ func (f *SecretManagerFactory) GetSecretsForEnvironmentWithCache(ctx context.Con
 					if secretValue, exists := secrets[envItem.SecretKey]; exists {
 						allSecrets[envItem.EnvironmentVariable] = secretValue
 						sourceRefs[envItem.EnvironmentVariable] = envItem.SecretKey
+						declaringKeys[envItem.EnvironmentVariable] = envItem.EnvironmentVariable
 						logger.Debug("Mapped secret to environment variable", "env_var", envItem.EnvironmentVariable, "secret_key", envItem.SecretKey, "provider", key.provider, "project", key.project, "region", key.region)
 					} else {
 						logger.Debug("Secret key not found in provider response", "env_var", envItem.EnvironmentVariable, "secret_key", envItem.SecretKey, "provider", key.provider, "project", key.project, "region", key.region)
@@ -308,6 +311,7 @@ func (f *SecretManagerFactory) GetSecretsForEnvironmentWithCache(ctx context.Con
 			}
 			allSecrets[envItem.EnvironmentVariable] = secretValue
 			sourceRefs[envItem.EnvironmentVariable] = envItem.SecretKey
+			declaringKeys[envItem.EnvironmentVariable] = envItem.EnvironmentVariable
 			logger.Debug("Mapped secret field to environment variable", "env_var", envItem.EnvironmentVariable, "secret_key", envItem.SecretKey, "field", envItem.Field, "provider", key.provider, "project", key.project, "region", key.region)
 		}
 	}
@@ -334,7 +338,7 @@ func (f *SecretManagerFactory) GetSecretsForEnvironmentWithCache(ctx context.Con
 				}
 
 				entries := resolvePathEntries(envVar, secretPath, secrets)
-				mergeResolvedPathEntries(allSecrets, sourceRefs, entries)
+				mergeResolvedPathEntries(allSecrets, sourceRefs, declaringKeys, entries)
 				overlayPathEntries(captured.overlay, entries)
 			}
 			logger.Debug("Resolved path mapping", "mapping_type", "secret-path", "provider", key.provider, "mapping_key", envVar, "paths", secretPaths, "entries", len(captured.overlay), "complete", captured.complete)
@@ -369,6 +373,7 @@ func (f *SecretManagerFactory) GetSecretsForEnvironmentWithCache(ctx context.Con
 					if paramValue, exists := params[envItem.ParamKey]; exists {
 						allSecrets[envItem.EnvironmentVariable] = paramValue
 						sourceRefs[envItem.EnvironmentVariable] = envItem.ParamKey
+						declaringKeys[envItem.EnvironmentVariable] = envItem.EnvironmentVariable
 						logger.Debug("Mapped parameter to environment variable", "env_var", envItem.EnvironmentVariable, "param_key", envItem.ParamKey, "provider", key.provider, "project", key.project, "region", key.region)
 					}
 				}
@@ -404,14 +409,14 @@ func (f *SecretManagerFactory) GetSecretsForEnvironmentWithCache(ctx context.Con
 				}
 
 				entries := resolvePathEntries(envVar, paramPath, params)
-				mergeResolvedPathEntries(allSecrets, sourceRefs, entries)
+				mergeResolvedPathEntries(allSecrets, sourceRefs, declaringKeys, entries)
 				overlayPathEntries(captured.overlay, entries)
 			}
 			logger.Debug("Resolved path mapping", "mapping_type", "param-path", "provider", key.provider, "mapping_key", envVar, "paths", paramPaths, "entries", len(captured.overlay), "complete", captured.complete)
 		}
 	}
 
-	applyStaticValues(allSecrets, envItems)
+	applyStaticValues(allSecrets, declaringKeys, envItems)
 	interpolateAll(allSecrets)
 
 	if cacheManager != nil && cacheEnabled && configPath != "" && envName != "" {
@@ -423,7 +428,7 @@ func (f *SecretManagerFactory) GetSecretsForEnvironmentWithCache(ctx context.Con
 		_ = cacheManager.Close()
 	}
 
-	return allSecrets, sourceRefs, nil
+	return allSecrets, sourceRefs, declaringKeys, nil
 }
 
 // secretFieldReader is implemented by providers that can select one key from a secret.
@@ -468,5 +473,5 @@ func resolveFetchKey(env *config.Environment, envItem config.EnvItem) fetchKey {
 // When mappingKey is "*", each relative name is used as the env var directly;
 // otherwise names are prefixed with mappingKey + "_". Later calls overlay earlier ones.
 func injectPathSecrets(allSecrets, sourceRefs map[string]string, mappingKey, basePath string, secrets map[string]string) {
-	mergeResolvedPathEntries(allSecrets, sourceRefs, resolvePathEntries(mappingKey, basePath, secrets))
+	mergeResolvedPathEntries(allSecrets, sourceRefs, nil, resolvePathEntries(mappingKey, basePath, secrets))
 }

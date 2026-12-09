@@ -65,15 +65,24 @@ async function fetchAuthToken(): Promise<string> {
   return body.token;
 }
 
+function requestHeaders(token: string, headers: HeadersInit | undefined): Record<string, string> {
+  const merged: Record<string, string> = {
+    "Content-Type": "application/json",
+    [CSRF_HEADER]: token,
+  };
+  if (headers) {
+    new Headers(headers).forEach((value, key) => {
+      merged[key] = value;
+    });
+  }
+  return merged;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const token = await ensureAuthToken();
   const res = await fetch(path, {
-    headers: {
-      "Content-Type": "application/json",
-      [CSRF_HEADER]: token,
-      ...(init?.headers ?? {}),
-    },
     ...init,
+    headers: requestHeaders(token, init?.headers),
   });
   const text = await res.text();
   if (!res.ok) {

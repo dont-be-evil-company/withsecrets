@@ -66,7 +66,7 @@ func TestOpenBaoFieldSelectionsStayDistinct(t *testing.T) {
 		},
 	}
 
-	got, _, err := factory.GetSecretsForEnvironmentWithCache(context.Background(), env, "", "")
+	got, _, _, err := factory.GetSecretsForEnvironmentWithCache(context.Background(), env, "", "")
 	if err != nil {
 		t.Fatalf("GetSecretsForEnvironmentWithCache: %v", err)
 	}

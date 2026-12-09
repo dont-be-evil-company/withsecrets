@@ -57,9 +57,19 @@ do_gh_release() {
   gh release create --generate-notes "$GH_TAG" "${FILES[@]}"
 }
 
+write_checksums() {
+  : > dist/SHA256SUMS
+  for file in "${FILES[@]}"; do
+    hash=$(sha256sum "$file" | awk '{print $1}')
+    printf '%s  %s\n' "$hash" "$(basename "$file")" >> dist/SHA256SUMS
+  done
+  FILES+=("dist/SHA256SUMS")
+}
+
 release() {
   merge_all_platform_files
   check_files_exist
+  write_checksums
   do_gh_release
 }
 

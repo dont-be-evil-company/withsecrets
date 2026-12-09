@@ -76,6 +76,9 @@ func TestResolvePathEntries(t *testing.T) {
 		if got["USERNAME"].Value != "alice" || got["PASSWORD"].Value != "s3cret" {
 			t.Fatalf("unexpected entries: %#v", entries)
 		}
+		if got["USERNAME"].DeclaringKey != "*" || got["PASSWORD"].DeclaringKey != "*" {
+			t.Fatalf("expected declaring key *, got %#v", entries)
+		}
 		if _, ok := got["*"]; ok {
 			t.Fatalf("literal * env var generated: %#v", entries)
 		}

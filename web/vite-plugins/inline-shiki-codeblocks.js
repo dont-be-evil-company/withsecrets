@@ -16,13 +16,12 @@ const highlighterOptions = {
 	}
 };
 
-/** @type {Awaited<ReturnType<Awaited<ReturnType<typeof mdsvexShiki>>>> | undefined} */
+/** @type {Awaited<ReturnType<typeof mdsvexShiki>> | undefined} */
 let highlight;
 
 async function getHighlight() {
 	if (!highlight) {
-		const fn = await mdsvexShiki(highlighterOptions);
-		highlight = await fn;
+		highlight = await mdsvexShiki(highlighterOptions);
 	}
 	return highlight;
 }

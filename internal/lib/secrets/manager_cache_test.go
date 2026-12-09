@@ -162,9 +162,9 @@ func lookupTwice(t *testing.T, factory *SecretManagerFactory, env *config.Enviro
 	t.Helper()
 	ctx := context.Background()
 	var err error
-	freshSecrets, freshRefs, err = factory.GetSecretsForEnvironmentWithCache(ctx, env, configPath, "default")
+	freshSecrets, freshRefs, _, err = factory.GetSecretsForEnvironmentWithCache(ctx, env, configPath, "default")
 	require.NoError(t, err)
-	cachedSecrets, cachedRefs, err = factory.GetSecretsForEnvironmentWithCache(ctx, env, configPath, "default")
+	cachedSecrets, cachedRefs, _, err = factory.GetSecretsForEnvironmentWithCache(ctx, env, configPath, "default")
 	require.NoError(t, err)
 	require.Equal(t, freshSecrets, cachedSecrets)
 	require.Equal(t, freshRefs, cachedRefs)
@@ -434,7 +434,7 @@ func TestCacheExpirationRefetchesAndReplacesMembers(t *testing.T) {
 	})
 	ctx := context.Background()
 
-	fresh, _, err := factory.GetSecretsForEnvironmentWithCache(ctx, env, configPath, "default")
+	fresh, _, _, err := factory.GetSecretsForEnvironmentWithCache(ctx, env, configPath, "default")
 	require.NoError(t, err)
 	require.Equal(t, "s3cret", fresh["DB_PASSWORD"])
 	require.NotContains(t, fresh, "DB_HOST")
@@ -448,14 +448,14 @@ func TestCacheExpirationRefetchesAndReplacesMembers(t *testing.T) {
 	}
 	fake.mu.Unlock()
 
-	refreshed, refreshedRefs, err := factory.GetSecretsForEnvironmentWithCache(ctx, env, configPath, "default")
+	refreshed, refreshedRefs, _, err := factory.GetSecretsForEnvironmentWithCache(ctx, env, configPath, "default")
 	require.NoError(t, err)
 	require.Equal(t, "alice", refreshed["DB_USERNAME"])
 	require.Equal(t, "localhost", refreshed["DB_HOST"])
 	require.NotContains(t, refreshed, "DB_PASSWORD")
 	require.Equal(t, "database-host", refreshedRefs["DB_HOST"])
 
-	cached, cachedRefs, err := factory.GetSecretsForEnvironmentWithCache(ctx, env, configPath, "default")
+	cached, cachedRefs, _, err := factory.GetSecretsForEnvironmentWithCache(ctx, env, configPath, "default")
 	require.NoError(t, err)
 	require.Equal(t, refreshed, cached)
 	require.Equal(t, refreshedRefs, cachedRefs)
@@ -478,12 +478,12 @@ func TestCacheMalformedPathRecordIsMiss(t *testing.T) {
 	})
 	ctx := context.Background()
 
-	_, _, err := factory.GetSecretsForEnvironmentWithCache(ctx, env, configPath, "default")
+	_, _, _, err := factory.GetSecretsForEnvironmentWithCache(ctx, env, configPath, "default")
 	require.NoError(t, err)
 
 	corruptPathMappings(t)
 
-	_, _, err = factory.GetSecretsForEnvironmentWithCache(ctx, env, configPath, "default")
+	_, _, _, err = factory.GetSecretsForEnvironmentWithCache(ctx, env, configPath, "default")
 	require.NoError(t, err)
 
 	_, p, _, _ := fake.snapshot()

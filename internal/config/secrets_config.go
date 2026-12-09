@@ -102,6 +102,8 @@ type EnvItem struct {
 	ParamKey            string   `yaml:"param-key,omitempty"`
 	ParamPath           []string `yaml:"param-path,omitempty"`
 	Value               any      `yaml:"value,omitempty"`
+	Description         string   `yaml:"description,omitempty"`
+	Type                string   `yaml:"type,omitempty"`
 	Provider            string   `yaml:"provider,omitempty"`
 	Project             string   `yaml:"project,omitempty"`
 	Region              string   `yaml:"region,omitempty"`
@@ -112,15 +114,17 @@ type EnvItem struct {
 func (e *EnvItem) UnmarshalYAML(value *yaml.Node) error {
 	// For map syntax, the env var name is the map key; object holds fields only
 	var temp struct {
-		SecretKey  string `yaml:"secret-key,omitempty"`
-		Field      string `yaml:"field,omitempty"`
-		SecretPath any    `yaml:"secret-path,omitempty"`
-		ParamKey   string `yaml:"param-key,omitempty"`
-		ParamPath  any    `yaml:"param-path,omitempty"`
-		Value      any    `yaml:"value,omitempty"`
-		Provider   string `yaml:"provider,omitempty"`
-		Project    string `yaml:"project,omitempty"`
-		Region     string `yaml:"region,omitempty"`
+		SecretKey   string `yaml:"secret-key,omitempty"`
+		Field       string `yaml:"field,omitempty"`
+		SecretPath  any    `yaml:"secret-path,omitempty"`
+		ParamKey    string `yaml:"param-key,omitempty"`
+		ParamPath   any    `yaml:"param-path,omitempty"`
+		Value       any    `yaml:"value,omitempty"`
+		Description string `yaml:"description,omitempty"`
+		Type        string `yaml:"type,omitempty"`
+		Provider    string `yaml:"provider,omitempty"`
+		Project     string `yaml:"project,omitempty"`
+		Region      string `yaml:"region,omitempty"`
 	}
 	if err := value.Decode(&temp); err != nil {
 		return err
@@ -139,10 +143,38 @@ func (e *EnvItem) UnmarshalYAML(value *yaml.Node) error {
 	e.ParamKey = temp.ParamKey
 	e.ParamPath = paramPath
 	e.Value = temp.Value
+	e.Description = temp.Description
+	e.Type = temp.Type
 	e.Provider = temp.Provider
 	e.Project = temp.Project
 	e.Region = temp.Region
 	return nil
+}
+
+// IsPathMapping reports whether the item expands a secret-path or param-path
+// into many environment variables.
+func (e EnvItem) IsPathMapping() bool {
+	return len(e.SecretPath) > 0 || len(e.ParamPath) > 0
+}
+
+// CanonicalType normalizes a variable type. An empty type stays empty and means
+// string. Aliases str, boolean, and number become string, bool, and int.
+func CanonicalType(raw string) (string, error) {
+	t := strings.ToLower(strings.TrimSpace(raw))
+	switch t {
+	case "":
+		return "", nil
+	case "string", "str":
+		return "string", nil
+	case "bool", "boolean":
+		return "bool", nil
+	case "int", "number":
+		return "int", nil
+	case "float", "json-object", "json-array", "yaml", "toml", "ini":
+		return t, nil
+	default:
+		return "", fmt.Errorf("invalid type %q", raw)
+	}
 }
 
 // decodeStringOrList normalizes a YAML string or list of strings into []string.
@@ -699,6 +731,13 @@ func validateConfig(config *SecretsConfig) error {
 					return fmt.Errorf("environment '%s': env item %d: field requires secret-key", envName, idx)
 				}
 			}
+
+			canonical, err := CanonicalType(envItem.Type)
+			if err != nil {
+				return fmt.Errorf("environment '%s': env item '%s': %w", envName, envVarName, err)
+			}
+			envItem.Type = canonical
+			env.Env[envVarName] = envItem
 
 			// Local and terraform entries that are written in ws.yaml only carry a literal value.
 			// Secret refs imported from a Terraform file are stored with provider gcp.

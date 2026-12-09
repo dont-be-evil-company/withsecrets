@@ -76,7 +76,7 @@ func Show(dir, name string) (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	values, _, err := secrets.NewSecretManagerFactory().GetSecretsForEnvironmentWithCache(
+	values, _, _, err := secrets.NewSecretManagerFactory().GetSecretsForEnvironmentWithCache(
 		context.Background(),
 		environment,
 		path,

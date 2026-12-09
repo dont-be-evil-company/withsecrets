@@ -25,6 +25,13 @@ const (
 	showListEnvironmentsValue = "__LIST_ENVIRONMENTS__"
 )
 
+// typedVariable is one entry of `ws show --output typed`.
+type typedVariable struct {
+	Value       string `json:"value"`
+	Type        string `json:"type,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
 var showCmd = &cobra.Command{
 	Use:   "show",
 	Short: "Show environment variables from ws.yaml",
@@ -64,7 +71,7 @@ func init() {
 	showCmd.Flags().StringVarP(&showEnvironment, "env", "e", "default", "Environment to use (default: default). Provide without value to list available environments.")
 	showCmd.Flags().StringVarP(&showConfigFile, "config", "c", "", "Path to ws.yaml configuration file")
 	showCmd.Flags().BoolVar(&showSensitive, "sensitive", false, "Redact sensitive values")
-	showCmd.Flags().StringVarP(&showOutput, "output", "o", "dotenv", "Output format: dotenv (default), json, shell")
+	showCmd.Flags().StringVarP(&showOutput, "output", "o", "dotenv", "Output format: dotenv (default), json, shell, typed")
 	envFlag := showCmd.Flags().Lookup("env")
 	if envFlag != nil {
 		envFlag.NoOptDefVal = showListEnvironmentsValue
@@ -125,7 +132,7 @@ func runShowCommand(patterns []string, listEnvironments bool) error {
 	// Get secrets for the environment
 	ctx := context.Background()
 	logger.Debug("Fetching secrets from cloud providers")
-	secrets, _, err := factory.GetSecretsForEnvironmentWithCache(ctx, env, showConfigFile, showEnvironment)
+	secrets, _, declaringKeys, err := factory.GetSecretsForEnvironmentWithCache(ctx, env, showConfigFile, showEnvironment)
 	if err != nil {
 		return fmt.Errorf("failed to get secrets: %w", err)
 	}
@@ -161,8 +168,27 @@ func runShowCommand(patterns []string, listEnvironments bool) error {
 			return fmt.Errorf("failed to format secrets as json: %w", err)
 		}
 		fmt.Println(string(payload))
+	case "typed":
+		typed := make(map[string]typedVariable, len(displaySecrets))
+		for key, value := range displaySecrets {
+			declaring := ""
+			if declaringKeys != nil {
+				declaring = declaringKeys[key]
+			}
+			typ, description := config.VariableMeta(*env, key, declaring)
+			typed[key] = typedVariable{
+				Value:       value,
+				Type:        typ,
+				Description: description,
+			}
+		}
+		payload, err := json.MarshalIndent(typed, "", "  ")
+		if err != nil {
+			return fmt.Errorf("failed to format secrets as typed json: %w", err)
+		}
+		fmt.Println(string(payload))
 	default:
-		return fmt.Errorf("invalid output format '%s': must be one of: dotenv, json, shell", showOutput)
+		return fmt.Errorf("invalid output format '%s': must be one of: dotenv, json, shell, typed", showOutput)
 	}
 
 	return nil

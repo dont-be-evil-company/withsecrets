@@ -38,6 +38,10 @@ func AddOrUpdateEnvSecretKeyMapping(configPath, envName, envVar, secretKey strin
 			return err
 		}
 
+		existing, err := getMapValue(envMap, envVar)
+		if err != nil {
+			return err
+		}
 		// Replace env var mapping with: {secret-key: "<secretKey>"}
 		valueNode := &yaml.Node{
 			Kind: yaml.MappingNode,
@@ -47,6 +51,7 @@ func AddOrUpdateEnvSecretKeyMapping(configPath, envName, envVar, secretKey strin
 				{Kind: yaml.ScalarNode, Tag: "!!str", Value: secretKey},
 			},
 		}
+		copyMetaKeys(existing, valueNode)
 		setMapKey(envMap, envVar, valueNode)
 		return nil
 	})
@@ -82,6 +87,10 @@ func AddOrUpdateEnvPathMapping(configPath, envName, envVar, kind string, paths [
 			return err
 		}
 
+		existing, err := getMapValue(envMap, envVar)
+		if err != nil {
+			return err
+		}
 		valueNode := &yaml.Node{
 			Kind: yaml.MappingNode,
 			Tag:  "!!map",
@@ -90,6 +99,7 @@ func AddOrUpdateEnvPathMapping(configPath, envName, envVar, kind string, paths [
 				PathValueNode(cleaned),
 			},
 		}
+		copyMetaKeys(existing, valueNode)
 		setMapKey(envMap, envVar, valueNode)
 		return nil
 	})
@@ -287,6 +297,20 @@ func getMapValue(mapNode *yaml.Node, key string) (*yaml.Node, error) {
 		}
 	}
 	return nil, nil
+}
+
+// copyMetaKeys keeps description and type when a writer replaces the mapping.
+func copyMetaKeys(from, to *yaml.Node) {
+	if from == nil || from.Kind != yaml.MappingNode || to == nil || to.Kind != yaml.MappingNode {
+		return
+	}
+	for _, key := range []string{"description", "type"} {
+		val, err := getMapValue(from, key)
+		if err != nil || val == nil {
+			continue
+		}
+		setMapKey(to, key, val)
+	}
 }
 
 func setMapKey(mapNode *yaml.Node, key string, value *yaml.Node) {

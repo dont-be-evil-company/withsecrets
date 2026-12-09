@@ -22,13 +22,14 @@ func hasProviderBackedMapping(envItems []config.EnvItem) bool {
 	return false
 }
 
-func tryRestoreCachedEnvironment(logger *slog.Logger, cacheManager *cache.Manager, env *config.Environment, envItems []config.EnvItem, configPath, envName string) (map[string]string, map[string]string, bool) {
+func tryRestoreCachedEnvironment(logger *slog.Logger, cacheManager *cache.Manager, env *config.Environment, envItems []config.EnvItem, configPath, envName string) (map[string]string, map[string]string, map[string]string, bool) {
 	if !hasProviderBackedMapping(envItems) {
-		return nil, nil, false
+		return nil, nil, nil, false
 	}
 
 	allSecrets := make(map[string]string)
 	sourceRefs := make(map[string]string)
+	declaringKeys := make(map[string]string)
 
 	for _, envItem := range envItems {
 		if envItem.Value != nil || envItem.SecretKey == "" {
@@ -37,14 +38,15 @@ func tryRestoreCachedEnvironment(logger *slog.Logger, cacheManager *cache.Manage
 		value, found, err := cacheManager.Get(configPath, envName, envItem.EnvironmentVariable)
 		if err != nil {
 			logger.Debug("Failed to get secret from cache", "env_var", envItem.EnvironmentVariable, "error", err)
-			return nil, nil, false
+			return nil, nil, nil, false
 		}
 		if !found {
 			logger.Debug("Secret not found in cache", "env_var", envItem.EnvironmentVariable)
-			return nil, nil, false
+			return nil, nil, nil, false
 		}
 		allSecrets[envItem.EnvironmentVariable] = value
 		sourceRefs[envItem.EnvironmentVariable] = envItem.SecretKey
+		declaringKeys[envItem.EnvironmentVariable] = envItem.EnvironmentVariable
 		logger.Debug("Retrieved secret from cache", "env_var", envItem.EnvironmentVariable)
 	}
 
@@ -52,8 +54,8 @@ func tryRestoreCachedEnvironment(logger *slog.Logger, cacheManager *cache.Manage
 		if envItem.Value != nil || len(envItem.SecretPath) == 0 {
 			continue
 		}
-		if !restorePathMapping(logger, cacheManager, env, envItem, configPath, envName, pathMappingKindSecret, envItem.SecretPath, allSecrets, sourceRefs) {
-			return nil, nil, false
+		if !restorePathMapping(logger, cacheManager, env, envItem, configPath, envName, pathMappingKindSecret, envItem.SecretPath, allSecrets, sourceRefs, declaringKeys) {
+			return nil, nil, nil, false
 		}
 	}
 
@@ -64,14 +66,15 @@ func tryRestoreCachedEnvironment(logger *slog.Logger, cacheManager *cache.Manage
 		value, found, err := cacheManager.Get(configPath, envName, envItem.EnvironmentVariable)
 		if err != nil {
 			logger.Debug("Failed to get parameter from cache", "env_var", envItem.EnvironmentVariable, "error", err)
-			return nil, nil, false
+			return nil, nil, nil, false
 		}
 		if !found {
 			logger.Debug("Parameter not found in cache", "env_var", envItem.EnvironmentVariable)
-			return nil, nil, false
+			return nil, nil, nil, false
 		}
 		allSecrets[envItem.EnvironmentVariable] = value
 		sourceRefs[envItem.EnvironmentVariable] = envItem.ParamKey
+		declaringKeys[envItem.EnvironmentVariable] = envItem.EnvironmentVariable
 		logger.Debug("Retrieved parameter from cache", "env_var", envItem.EnvironmentVariable)
 	}
 
@@ -79,15 +82,15 @@ func tryRestoreCachedEnvironment(logger *slog.Logger, cacheManager *cache.Manage
 		if envItem.Value != nil || len(envItem.ParamPath) == 0 {
 			continue
 		}
-		if !restorePathMapping(logger, cacheManager, env, envItem, configPath, envName, pathMappingKindParam, envItem.ParamPath, allSecrets, sourceRefs) {
-			return nil, nil, false
+		if !restorePathMapping(logger, cacheManager, env, envItem, configPath, envName, pathMappingKindParam, envItem.ParamPath, allSecrets, sourceRefs, declaringKeys) {
+			return nil, nil, nil, false
 		}
 	}
 
-	return allSecrets, sourceRefs, true
+	return allSecrets, sourceRefs, declaringKeys, true
 }
 
-func restorePathMapping(logger *slog.Logger, cacheManager *cache.Manager, env *config.Environment, envItem config.EnvItem, configPath, envName string, kind pathMappingKind, paths []string, allSecrets, sourceRefs map[string]string) bool {
+func restorePathMapping(logger *slog.Logger, cacheManager *cache.Manager, env *config.Environment, envItem config.EnvItem, configPath, envName string, kind pathMappingKind, paths []string, allSecrets, sourceRefs, declaringKeys map[string]string) bool {
 	key := resolveFetchKey(env, envItem)
 	id := pathMappingCacheID(kind, key, envItem.EnvironmentVariable, paths)
 	mapping, found, err := cacheManager.GetPathMapping(configPath, envName, id)
@@ -100,7 +103,7 @@ func restorePathMapping(logger *slog.Logger, cacheManager *cache.Manager, env *c
 		return false
 	}
 	logger.Debug("Path mapping cache hit", "mapping_type", string(kind), "provider", key.provider, "mapping_key", envItem.EnvironmentVariable, "paths", paths, "entries", len(mapping.Entries))
-	applyCachedPathEntries(allSecrets, sourceRefs, mapping)
+	applyCachedPathEntries(allSecrets, sourceRefs, declaringKeys, envItem.EnvironmentVariable, mapping)
 	logger.Debug("Restored path mapping from cache", "mapping_type", string(kind), "provider", key.provider, "mapping_key", envItem.EnvironmentVariable, "entries", len(mapping.Entries))
 	return true
 }
@@ -164,7 +167,7 @@ func writePathMapping(logger *slog.Logger, cacheManager *cache.Manager, env *con
 	return true
 }
 
-func applyStaticValues(allSecrets map[string]string, envItems []config.EnvItem) {
+func applyStaticValues(allSecrets, declaringKeys map[string]string, envItems []config.EnvItem) {
 	for _, envItem := range envItems {
 		if envItem.Value == nil {
 			continue
@@ -181,6 +184,9 @@ func applyStaticValues(allSecrets map[string]string, envItems []config.EnvItem) 
 			strValue = fmt.Sprintf("%v", v)
 		}
 		allSecrets[envItem.EnvironmentVariable] = strValue
+		if declaringKeys != nil {
+			declaringKeys[envItem.EnvironmentVariable] = envItem.EnvironmentVariable
+		}
 	}
 }
 

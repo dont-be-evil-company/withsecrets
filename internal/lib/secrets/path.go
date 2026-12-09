@@ -19,6 +19,8 @@ type resolvedPathEntry struct {
 	EnvironmentVariable string
 	Value               string
 	SourceRef           string
+	// DeclaringKey is the YAML env key that produced this variable ("*" or a prefix).
+	DeclaringKey string
 }
 
 type capturedPathMapping struct {
@@ -66,6 +68,7 @@ func resolvePathEntries(mappingKey, basePath string, secrets map[string]string) 
 			EnvironmentVariable: envName,
 			Value:               secretValue,
 			SourceRef:           originalName,
+			DeclaringKey:        mappingKey,
 		})
 	}
 	sort.Slice(entries, func(i, j int) bool {
@@ -77,11 +80,14 @@ func resolvePathEntries(mappingKey, basePath string, secrets map[string]string) 
 	return entries
 }
 
-func mergeResolvedPathEntries(allSecrets, sourceRefs map[string]string, entries []resolvedPathEntry) {
+func mergeResolvedPathEntries(allSecrets, sourceRefs, declaringKeys map[string]string, entries []resolvedPathEntry) {
 	for _, entry := range entries {
 		allSecrets[entry.EnvironmentVariable] = entry.Value
 		if sourceRefs != nil {
 			sourceRefs[entry.EnvironmentVariable] = entry.SourceRef
+		}
+		if declaringKeys != nil && entry.DeclaringKey != "" {
+			declaringKeys[entry.EnvironmentVariable] = entry.DeclaringKey
 		}
 	}
 }
@@ -122,11 +128,14 @@ func toCachedPathMapping(entries []resolvedPathEntry, allSecrets map[string]stri
 	}
 }
 
-func applyCachedPathEntries(allSecrets, sourceRefs map[string]string, mapping cache.CachedPathMapping) {
+func applyCachedPathEntries(allSecrets, sourceRefs, declaringKeys map[string]string, declaringKey string, mapping cache.CachedPathMapping) {
 	for _, entry := range mapping.Entries {
 		allSecrets[entry.EnvironmentVariable] = entry.Value
 		if sourceRefs != nil && entry.SourceRef != "" {
 			sourceRefs[entry.EnvironmentVariable] = entry.SourceRef
+		}
+		if declaringKeys != nil && declaringKey != "" {
+			declaringKeys[entry.EnvironmentVariable] = declaringKey
 		}
 	}
 }

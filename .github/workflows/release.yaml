@@ -5,6 +5,11 @@ on:
   push:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  id-token: write
+  contents: read
+
 jobs:
   generate-changelog:
     name: Generate Changelog
@@ -289,6 +294,30 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: ./scripts/release.sh
+  publish-npm:
+    name: Publish npm package
+    needs: publish-release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6.0.2
+      - uses: voidzero-dev/setup-vp@v1
+        with:
+          node-version: 24
+      - name: Install dependencies
+        env:
+          WS_SKIP_BINARY_DOWNLOAD: "1"
+        run: vp install
+      - name: Set package version
+        run: |
+          VERSION=${GITHUB_REF_NAME#v}
+          npm pkg set version="$VERSION" --prefix packages/withsecrets
+      - name: Publish to npm
+        working-directory: packages/withsecrets
+        env:
+          WS_SKIP_BINARY_DOWNLOAD: "1"
+        run: |
+          npm publish --access public
   deploy-aur:
     name: Deploy to AUR
     needs: publish-release

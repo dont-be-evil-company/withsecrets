@@ -117,16 +117,16 @@
 								>1. Authentication</ClickableHeadline
 							>
 							<p class="mb-4">
-								withsecrets uses the same machine-account access token as the <code>bws</code> CLI.
-								There is no separate withsecrets token:
+								withsecrets uses the same machine-account access token as the <code>bws</code> CLI. There
+								is no separate withsecrets token:
 							</p>
 							<CodeBlock
 								lang="bash"
 								code={`export BWS_ACCESS_TOKEN="0.48c78342-1635-48a6-accd-afbe01336365.C0tMmQqHnAp1h0gL8bngprlPOYutt0:B3h5D+YgLvFiQhWkIq6Bow=="`}
 							/>
 							<p class="mt-4 text-sm">
-								<code>bws</code> requires <code>BWS_ACCESS_TOKEN</code> on every run. The state file
-								caches the session derived from that token; it is not a login by itself.
+								<code>bws</code> requires <code>BWS_ACCESS_TOKEN</code> on every run. The state file caches
+								the session derived from that token; it is not a login by itself.
 							</p>
 						</div>
 					</div>
@@ -141,17 +141,13 @@
 								point <code>bws</code> at that server. withsecrets reads the file <code>bws</code>
 								writes:
 							</p>
-							<CodeBlock
-								lang="bash"
-								code={`bws config server-base https://vault.bitwarden.eu`}
-							/>
+							<CodeBlock lang="bash" code={`bws config server-base https://vault.bitwarden.eu`} />
 							<p class="mt-4 text-sm">
 								That saves <code>~/.config/bws/config</code>. withsecrets also honors
 								<code>BWS_CONFIG_FILE</code>, <code>BWS_PROFILE</code>, and
 								<code>BWS_SERVER_URL</code>. The session state file is
 								<code>~/.config/bws/state/&lt;access-token-id&gt;</code> unless the profile sets
-								<code>state_opt_out</code>. A <code>bws config state-dir</code> path is reused as
-								well.
+								<code>state_opt_out</code>. A <code>bws config state-dir</code> path is reused as well.
 							</p>
 						</div>
 					</div>
@@ -616,9 +612,9 @@ export OPENBAO_NAMESPACE="your-namespace"    # Optional: overrides BAO_NAMESPACE
       value: local`}
 							/>
 							<p class="mt-4">
-								Optional <code>var-file</code> is also relative to <code>ws.yaml</code>. It overrides
-								variable defaults. The environment name is not a variable and does not select a
-								tfvars file. A missing <code>var-file</code> is an error.
+								Optional <code>var-file</code> is also relative to <code>ws.yaml</code>. It
+								overrides variable defaults. The environment name is not a variable and does not
+								select a tfvars file. A missing <code>var-file</code> is an error.
 							</p>
 							<p class="mt-4">
 								Cloud Run container <code>env</code> blocks are imported, including
@@ -627,8 +623,9 @@ export OPENBAO_NAMESPACE="your-namespace"    # Optional: overrides BAO_NAMESPACE
 								iterator value). Local module arguments become that module's variables. Cloud Run
 								function <code>service_config</code> is imported too.
 								<code>merge</code>, <code>lookup</code>, <code>upper</code>, <code>lower</code>,
-								<code>tostring</code>, string templates, and <code>==</code> ternaries are evaluated.
-								Other expressions are skipped. Secret references are read from GCP Secret Manager at
+								<code>tostring</code>, string templates, and <code>==</code> ternaries are
+								evaluated. Other expressions are skipped. Secret references are read from GCP Secret
+								Manager at
 								<code>latest</code>. The project comes from the resource, then
 								<code>project</code>, then <code>GOOGLE_CLOUD_PROJECT</code>,
 								<code>GCLOUD_PROJECT</code>, or <code>CLOUDSDK_CORE_PROJECT</code>, then the active

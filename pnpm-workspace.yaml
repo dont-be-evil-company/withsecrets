@@ -1,5 +1,6 @@
 packages:
   - gui
   - web
+  - packages/*
 allowBuilds:
   svelte-preprocess: true

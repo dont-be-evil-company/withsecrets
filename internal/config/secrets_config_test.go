@@ -1344,3 +1344,85 @@ func TestEnvItemUnmarshalsOpenBaoField(t *testing.T) {
 	require.Equal(t, "key", item.SecretKey)
 	require.Equal(t, "MY_TOKEN", item.Field)
 }
+
+func TestEnvTypeAndDescription(t *testing.T) {
+	dir := t.TempDir()
+	path := dir + "/ws.yaml"
+	content := `
+base:
+  provider: gcp
+  project: test
+  env:
+    PORT:
+      value: "1"
+      type: int
+      description: from base
+    SHARED:
+      value: x
+      type: str
+      description: shared
+prod:
+  provider: gcp
+  project: test
+  inherits: base
+  env:
+    PORT:
+      value: "2"
+      type: number
+      description: from prod
+    FLAGS:
+      value: "{}"
+      type: json-object
+      description: Feature flags
+    "*":
+      secret-path: /bulk
+      type: boolean
+      description: bulk flags
+`
+	require.NoError(t, os.WriteFile(path, []byte(content), 0644))
+
+	cfg, err := LoadSecretsConfig(path)
+	require.NoError(t, err)
+
+	basePort := cfg.Environments["base"].Env["PORT"]
+	require.Equal(t, "int", basePort.Type)
+	require.Equal(t, "from base", basePort.Description)
+
+	prod := cfg.Environments["prod"]
+	require.Equal(t, "int", prod.Env["PORT"].Type)
+	require.Equal(t, "from prod", prod.Env["PORT"].Description)
+	require.Equal(t, "string", prod.Env["SHARED"].Type)
+	require.Equal(t, "shared", prod.Env["SHARED"].Description)
+	require.Equal(t, "json-object", prod.Env["FLAGS"].Type)
+	require.Equal(t, "bool", prod.Env["*"].Type)
+
+	doc := SchemaDocument(cfg)
+	prodDoc := doc["prod"].(map[string]any)
+	require.Equal(t, SchemaVariable{Type: "int", Description: "from prod"}, prodDoc["PORT"])
+	require.Equal(t, SchemaVariable{Description: "shared"}, prodDoc["SHARED"])
+	require.Equal(t, SchemaVariable{Type: "json-object", Description: "Feature flags"}, prodDoc["FLAGS"])
+	require.NotContains(t, prodDoc, "*")
+	require.Equal(t, true, prodDoc["dynamic"])
+	require.Equal(t, []string{"bool"}, prodDoc["dynamicTypes"])
+
+	baseDoc := doc["base"].(map[string]any)
+	require.Equal(t, SchemaVariable{Type: "int", Description: "from base"}, baseDoc["PORT"])
+	require.NotContains(t, baseDoc, "dynamic")
+}
+
+func TestEnvTypeRejectsUnknown(t *testing.T) {
+	dir := t.TempDir()
+	path := dir + "/ws.yaml"
+	content := `
+default:
+  provider: local
+  env:
+    FOO:
+      value: bar
+      type: date
+`
+	require.NoError(t, os.WriteFile(path, []byte(content), 0644))
+	_, err := LoadSecretsConfig(path)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), `invalid type "date"`)
+}

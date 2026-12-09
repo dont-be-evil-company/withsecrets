@@ -49,7 +49,7 @@ func ListSecrets(ctx context.Context, configPath, envName string) ([]SecretRow, 
 	}
 
 	factory := secrets.NewSecretManagerFactory()
-	values, refs, err := factory.GetSecretsForEnvironmentWithCache(ctx, env, configPath, envName)
+	values, refs, _, err := factory.GetSecretsForEnvironmentWithCache(ctx, env, configPath, envName)
 	if err != nil {
 		return nil, err
 	}

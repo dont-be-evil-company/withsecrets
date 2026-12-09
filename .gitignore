@@ -4,6 +4,8 @@
 coverage.out
 dist/
 node_modules/
+packages/withsecrets/bin/
+packages/withsecrets/dist-test/
 .svelte-kit
 
 # GUI embed artifacts (placeholder index.html is committed for bare go build)

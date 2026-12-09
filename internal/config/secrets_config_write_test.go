@@ -84,6 +84,36 @@ func TestParsePathLines(t *testing.T) {
 	require.Empty(t, ParsePathLines("\n  \n"))
 }
 
+func TestUpdatePreservesDescriptionAndType(t *testing.T) {
+	path := writeTempConfig(t, `---
+default:
+  provider: gcp
+  project: test
+  env:
+    FOO:
+      secret-key: old
+      description: keep me
+      type: number
+    DB:
+      secret-path: /db
+      description: ratios
+      type: float
+`)
+	require.NoError(t, AddOrUpdateEnvSecretKeyMapping(path, "default", "FOO", "new-secret"))
+	require.NoError(t, AddOrUpdateEnvPathMapping(path, "default", "DB", "secret-path", []string{"/db", "/override"}))
+
+	cfg, err := LoadSecretsConfig(path)
+	require.NoError(t, err)
+	foo := cfg.Environments["default"].Env["FOO"]
+	require.Equal(t, "new-secret", foo.SecretKey)
+	require.Equal(t, "keep me", foo.Description)
+	require.Equal(t, "int", foo.Type)
+	db := cfg.Environments["default"].Env["DB"]
+	require.Equal(t, []string{"/db", "/override"}, db.SecretPath)
+	require.Equal(t, "ratios", db.Description)
+	require.Equal(t, "float", db.Type)
+}
+
 func TestQuotedStarKeyRoundTrip(t *testing.T) {
 	path := writeTempConfig(t, `---
 default:

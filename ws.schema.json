@@ -66,6 +66,15 @@
                   "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" }, "minItems": 1 }]
                 },
                 "value": { "type": ["string", "integer"] },
+                "description": {
+                  "description": "Optional documentation for this variable. Typed SDK completions show it on hover.",
+                  "type": "string"
+                },
+                "type": {
+                  "description": "Optional value type. Missing means string. Aliases str, boolean, and number normalize to string, bool, and int. Language SDKs deserialize every other type.",
+                  "type": "string",
+                  "enum": ["string", "str", "bool", "boolean", "int", "number", "float", "json-object", "json-array", "yaml", "toml", "ini"]
+                },
                 "provider": {
                   "type": "string",
                   "enum": ["gcp", "azure", "aws", "openbao", "bitwarden", "local", "terraform"]
@@ -137,6 +146,15 @@
                 "region": {
                   "type": "string",
                   "description": "Optional AWS region override for this mapping. Falls back to environment region, then AWS_REGION / AWS_DEFAULT_REGION."
+                },
+                "description": {
+                  "description": "Optional documentation for this mapping. Expanded names are not listed individually.",
+                  "type": "string"
+                },
+                "type": {
+                  "description": "Optional value type applied to every variable expanded from this path. Missing means string.",
+                  "type": "string",
+                  "enum": ["string", "str", "bool", "boolean", "int", "number", "float", "json-object", "json-array", "yaml", "toml", "ini"]
                 }
               },
               "oneOf": [{ "required": ["secret-path"] }, { "required": ["param-path"] }],

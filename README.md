@@ -37,6 +37,8 @@ Azure Key Vault, OpenBao, and Bitwarden Secrets Manager to your application
   - [Automatic Windows Installation](#automatic-windows-installation)
 - [Usage](#usage)
   - [Configuration File Structure](#configuration-file-structure)
+  - [Variable types](#variable-types)
+  - [Node.js](#nodejs)
   - [Environment Variable Interpolation](#environment-variable-interpolation)
   - [Secret Path Mapping](#secret-path-mapping)
   - [Running with a specific environment](#running-with-a-specific-environment)
@@ -256,6 +258,12 @@ ws test --env <environment>
 # Show version information
 ws version
 
+# Print names, types, and descriptions without fetching secrets
+ws schema
+
+# Show resolved values with type metadata
+ws show --output typed
+
 # Show changelog (contents at built-time)
 ws changelog
 
@@ -409,6 +417,47 @@ You can also specify the provider and project ID for each mapping,
 allowing you to fetch secrets from different cloud providers
 or projects as needed. withsecrets currently supports GCP Secret Manager,
 AWS Secrets Manager, Azure Key Vault, and OpenBao.
+
+### Variable types
+
+Each variable accepts an optional `description` and `type`.
+A missing `type` means the value stays a string.
+`str`, `boolean`, and `number` are aliases for `string`, `bool`, and `int`.
+
+```yaml
+env:
+  PORT:
+    value: "8080"
+    type: int
+    description: Listen port
+  FLAGS:
+    value: '{"beta":true}'
+    type: json-object
+    description: Feature flags
+```
+
+Supported types are `string`, `bool`, `int`, `float`, `json-object`, `json-array`, `yaml`, `toml`, and `ini`.
+On a `secret-path` or `param-path` mapping, `type` applies to every expanded variable.
+
+`ws schema` prints the resolved names, types, and descriptions for every environment without contacting a provider.
+`ws show --output typed` includes the resolved string value plus that metadata.
+`dotenv`, `json`, and `shell` output stay plain strings.
+
+### Node.js
+
+`@dont-be-evil-company/withsecrets` downloads the matching `ws` release binary and loads a typed environment:
+
+```ts
+import { withsecrets } from "@dont-be-evil-company/withsecrets";
+
+const ws = withsecrets.load("prod"); // or withsecrets.load() for "default"
+console.log(ws.process.env.PORT);
+```
+
+`load` writes the original strings onto `process.env` and returns deserialized values on `ws.process.env`.
+Run `withsecrets generate` beside your `ws.yaml` to write `withsecrets-env.d.ts`.
+That file adds the environment names, descriptions, and types to the editor.
+Include it in your TypeScript project.
 
 ### Environment variable interpolation
 
