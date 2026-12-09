@@ -264,6 +264,8 @@ jobs:
           if-no-files-found: error
   publish-release:
     name: Publish GitHub Release
+    permissions:
+      contents: write
     needs:
       - build-linux
       - build-macos
