@@ -76,6 +76,8 @@ jobs:
 
       - if: steps.should_deploy.outputs.deploy == 'true'
         uses: voidzero-dev/setup-vp@v1
+        env:
+          WS_SKIP_BINARY_DOWNLOAD: "1"
         with:
           node-version: 24
       - if: steps.should_deploy.outputs.deploy == 'true'
