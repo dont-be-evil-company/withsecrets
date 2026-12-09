@@ -1,6 +1,10 @@
 {
   "name": "@dont-be-evil-company/withsecrets",
   "version": "2.10.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dont-be-evil-company/withsecrets.git"
+  },
   "description": "Typed dotenv replacement that loads withsecrets environments through the ws CLI.",
   "type": "module",
   "bin": {
