@@ -58,7 +58,7 @@ do_gh_release() {
 }
 
 write_checksums() {
-  mkir -p tmp
+  mkdir -p tmp
   : > tmp/SHA256SUMS
   for file in "${FILES[@]}"; do
     hash=$(sha256sum "$file" | awk '{print $1}')
