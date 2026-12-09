@@ -5,13 +5,13 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { inlineShikiCodeblocks } from './vite-plugins/inline-shiki-codeblocks.js';
 import { generateSearchIndexPlugin } from './vite-plugins/generate-search-index.js';
 
-// Skip framework plugins while `vp check` loads this file from the repo root.
+const viteCommands = new Set(['dev', 'build', 'test', 'preview']);
+
+// `vp` loads this file from the repo root for check, fmt, and run.
 // SvelteKit would otherwise look for src/app.html in that root.
 function appPlugins(): PluginOption[] {
 	const command = process.env.VP_COMMAND;
-	if (command === 'check' || command === 'fmt' || command === 'lint' || command === 'staged') {
-		return [];
-	}
+	if (command && !viteCommands.has(command)) return [];
 	return [
 		generateSearchIndexPlugin(),
 		inlineShikiCodeblocks(),

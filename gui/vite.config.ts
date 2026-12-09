@@ -3,13 +3,13 @@ import type { PluginOption } from "vite";
 import { defineConfig } from "vite-plus";
 import { sveltekit } from "@sveltejs/kit/vite";
 
-// Skip framework plugins while `vp check` loads this file from the repo root.
+const viteCommands = new Set(["dev", "build", "test", "preview"]);
+
+// `vp` loads this file from the repo root for check, fmt, and run.
 // SvelteKit would otherwise look for src/app.html in that root.
 function appPlugins(): PluginOption[] {
   const command = process.env.VP_COMMAND;
-  if (command === "check" || command === "fmt" || command === "lint" || command === "staged") {
-    return [];
-  }
+  if (command && !viteCommands.has(command)) return [];
   return [sveltekit(), tailwindcss()] as PluginOption[];
 }
 
