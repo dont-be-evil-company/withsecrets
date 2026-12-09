@@ -27,6 +27,8 @@ jobs:
           restore-keys: |
             release-vite-plus-changelog-${{ hashFiles('**/pnpm-lock.yaml') }}
       - uses: voidzero-dev/setup-vp@v1
+        env:
+          WS_SKIP_BINARY_DOWNLOAD: "1"
         with:
           node-version: 24
       - name: Set up env
@@ -34,8 +36,6 @@ jobs:
           VERSION=${GITHUB_REF_NAME#v}
           echo "VERSION=$VERSION" >> $GITHUB_ENV
       - name: Generate changelog
-        env:
-          WS_SKIP_BINARY_DOWNLOAD: "1"
         run: vp run changelog
       - name: Upload changelog artifact
         uses: actions/upload-artifact@v7.0.0
@@ -72,6 +72,8 @@ jobs:
           restore-keys: |
             release-vite-plus-linux-${{ hashFiles('**/pnpm-lock.yaml') }}
       - uses: voidzero-dev/setup-vp@v1
+        env:
+          WS_SKIP_BINARY_DOWNLOAD: "1"
         with:
           node-version: 24
       - name: Download changelog artifact
@@ -119,6 +121,8 @@ jobs:
           restore-keys: |
             release-vite-plus-macos-${{ hashFiles('**/pnpm-lock.yaml') }}
       - uses: voidzero-dev/setup-vp@v1
+        env:
+          WS_SKIP_BINARY_DOWNLOAD: "1"
         with:
           node-version: 24
       - name: Download changelog artifact
@@ -237,6 +241,8 @@ jobs:
           restore-keys: |
             release-vite-plus-windows-${{ hashFiles('**/pnpm-lock.yaml') }}
       - uses: voidzero-dev/setup-vp@v1
+        env:
+          WS_SKIP_BINARY_DOWNLOAD: "1"
         with:
           node-version: 24
       - name: Download changelog artifact
@@ -304,6 +310,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6.0.2
       - uses: voidzero-dev/setup-vp@v1
+        env:
+          WS_SKIP_BINARY_DOWNLOAD: "1"
         with:
           node-version: 24
       - name: Install dependencies
