@@ -1,15 +1,14 @@
+import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import type { PluginOption } from "vite";
 import { defineConfig } from "vite-plus";
 import { sveltekit } from "@sveltejs/kit/vite";
 
-const viteCommands = new Set(["dev", "build", "test", "preview"]);
-
-// `vp` loads this file from the repo root for check, fmt, and run.
-// SvelteKit would otherwise look for src/app.html in that root.
+// `vp` imports this file from the repo root while building its task graph.
+// SvelteKit resolves src/app.html from process.cwd(), so start it only when
+// the command is running inside this package (for example `vp run build`).
 function appPlugins(): PluginOption[] {
-  const command = process.env.VP_COMMAND;
-  if (command && !viteCommands.has(command)) return [];
+  if (path.resolve(process.cwd()) !== import.meta.dirname) return [];
   return [sveltekit(), tailwindcss()] as PluginOption[];
 }
 
