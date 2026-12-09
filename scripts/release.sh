@@ -58,12 +58,13 @@ do_gh_release() {
 }
 
 write_checksums() {
-  : > dist/SHA256SUMS
+  mkir -p tmp
+  : > tmp/SHA256SUMS
   for file in "${FILES[@]}"; do
     hash=$(sha256sum "$file" | awk '{print $1}')
-    printf '%s  %s\n' "$hash" "$(basename "$file")" >> dist/SHA256SUMS
+    printf '%s  %s\n' "$hash" "$(basename "$file")" >> tmp/SHA256SUMS
   done
-  FILES+=("dist/SHA256SUMS")
+  FILES+=("tmp/SHA256SUMS")
 }
 
 release() {

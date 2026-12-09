@@ -7,6 +7,7 @@ node_modules/
 packages/withsecrets/bin/
 packages/withsecrets/dist-test/
 .svelte-kit
+/tmp
 
 # GUI embed artifacts (placeholder index.html is committed for bare go build)
 internal/gui/dist/**
