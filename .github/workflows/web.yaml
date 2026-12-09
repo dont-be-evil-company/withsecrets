@@ -90,6 +90,8 @@ jobs:
             web-vite-plus-${{ hashFiles('**/pnpm-lock.yaml') }}
       - if: steps.should_deploy.outputs.deploy == 'true'
         name: Install dependencies
+        env:
+          WS_SKIP_BINARY_DOWNLOAD: "1"
         run: vp install
       - if: steps.should_deploy.outputs.deploy == 'true'
         name: Add schema files to website
