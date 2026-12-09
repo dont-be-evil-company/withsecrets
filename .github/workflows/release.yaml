@@ -34,6 +34,8 @@ jobs:
           VERSION=${GITHUB_REF_NAME#v}
           echo "VERSION=$VERSION" >> $GITHUB_ENV
       - name: Generate changelog
+        env:
+          WS_SKIP_BINARY_DOWNLOAD: "1"
         run: vp run changelog
       - name: Upload changelog artifact
         uses: actions/upload-artifact@v7.0.0
