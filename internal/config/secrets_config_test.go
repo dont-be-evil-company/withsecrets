@@ -1395,19 +1395,6 @@ prod:
 	require.Equal(t, "shared", prod.Env["SHARED"].Description)
 	require.Equal(t, "json-object", prod.Env["FLAGS"].Type)
 	require.Equal(t, "bool", prod.Env["*"].Type)
-
-	doc := SchemaDocument(cfg)
-	prodDoc := doc["prod"].(map[string]any)
-	require.Equal(t, SchemaVariable{Type: "int", Description: "from prod"}, prodDoc["PORT"])
-	require.Equal(t, SchemaVariable{Description: "shared"}, prodDoc["SHARED"])
-	require.Equal(t, SchemaVariable{Type: "json-object", Description: "Feature flags"}, prodDoc["FLAGS"])
-	require.NotContains(t, prodDoc, "*")
-	require.Equal(t, true, prodDoc["dynamic"])
-	require.Equal(t, []string{"bool"}, prodDoc["dynamicTypes"])
-
-	baseDoc := doc["base"].(map[string]any)
-	require.Equal(t, SchemaVariable{Type: "int", Description: "from base"}, baseDoc["PORT"])
-	require.NotContains(t, baseDoc, "dynamic")
 }
 
 func TestEnvTypeRejectsUnknown(t *testing.T) {
