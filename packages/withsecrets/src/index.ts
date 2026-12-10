@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 
 import { resolveBinary } from "./binary.js";
 import { deserializeValue } from "./deserialize.js";
+import { configMergeArgument } from "./generate.js";
 
 export interface WithSecretsSchema {}
 
@@ -17,6 +18,10 @@ export interface WithSecretsEnv<E extends keyof ResolvedSchema = DefaultEnvName>
   };
 }
 
+export interface LoadOptions {
+  configMergeUpwards?: string | number;
+}
+
 interface TypedEntry {
   value: string;
   type?: string;
@@ -24,24 +29,36 @@ interface TypedEntry {
 }
 
 export function load(): WithSecretsEnv<DefaultEnvName>;
-export function load<E extends keyof ResolvedSchema>(env: E): WithSecretsEnv<E>;
-export function load(env?: string): WithSecretsEnv<keyof ResolvedSchema> {
-  return loadEnv(env ?? "default") as WithSecretsEnv<keyof ResolvedSchema>;
+export function load<E extends keyof ResolvedSchema>(env: E, options?: LoadOptions): WithSecretsEnv<E>;
+export function load(env?: string, options?: LoadOptions): WithSecretsEnv<keyof ResolvedSchema> {
+  return loadEnv(env ?? "default", options) as WithSecretsEnv<keyof ResolvedSchema>;
 }
 
 export const withsecrets: { load: typeof load } = {
   load,
 };
 
-function loadEnv(envName: string): { process: { env: Record<string, unknown> } } {
+function loadEnv(envName: string, options?: LoadOptions): { process: { env: Record<string, unknown> } } {
   const name = envName.length > 0 ? envName : "default";
   let stdout: string;
   try {
-    stdout = execFileSync(resolveBinary(), ["show", "--env", name, "--output", "typed"], {
-      encoding: "utf8",
-      cwd: process.cwd(),
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    stdout = execFileSync(
+      resolveBinary(),
+      [
+        "show",
+        "--env",
+        name,
+        "--output",
+        "typed",
+        "--config-merge-upwards",
+        configMergeArgument(options?.configMergeUpwards),
+      ],
+      {
+        encoding: "utf8",
+        cwd: process.cwd(),
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
   } catch (error) {
     throw new Error(`withsecrets: failed to load environment '${name}': ${commandError(error)}`);
   }

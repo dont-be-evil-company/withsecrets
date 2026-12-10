@@ -2,6 +2,9 @@ export type EnvironmentSummary = {
   name: string;
   provider: string;
   project: string;
+  inherited?: boolean;
+  source?: string;
+  sourceFile?: string;
 };
 
 export type SecretRow = {
@@ -15,6 +18,9 @@ export type SecretRow = {
   provider: string;
   project: string;
   isMapping?: boolean;
+  inherited?: boolean;
+  source?: string;
+  sourceFile?: string;
 };
 
 export type CreateOptions = {

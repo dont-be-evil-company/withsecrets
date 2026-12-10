@@ -9,7 +9,6 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/dont-be-evil-company/withsecrets/v2/internal/config"
 	"github.com/dont-be-evil-company/withsecrets/v2/internal/lib/log"
 	"github.com/dont-be-evil-company/withsecrets/v2/internal/lib/secrets"
 	"github.com/spf13/cobra"
@@ -54,7 +53,7 @@ Example:
 		return nil
 	},
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return runCommand(args)
+		return runCommand(applyBareMergeUpwards(cmd, args))
 	},
 }
 
@@ -62,6 +61,7 @@ func init() {
 	runCmd.Flags().StringVarP(&environment, "env", "e", "default", "Environment to use (default: default)")
 	runCmd.Flags().StringVarP(&configFile, "config", "c", "", "Path to ws.yaml configuration file")
 	runCmd.Flags().BoolVar(&contain, "contain", false, "Only use environment variables from ws.yaml, do not merge with OS environment")
+	addMergeUpwardsFlag(runCmd)
 	runCmd.Flags().StringVar(&commandFlag, "command", "", "Run an arbitrary command string in a shell with access to injected environment variables")
 	rootCmd.AddCommand(runCmd)
 }
@@ -69,61 +69,26 @@ func init() {
 func runCommand(args []string) error {
 	logger := log.NewLogger()
 
-	// Find configuration file if not specified
-	if configFile == "" {
-		var err error
-		logger.Debug("No config file specified, searching for ws.yaml")
-		configFile, err = config.FindConfigFile()
-		if err != nil {
-			return fmt.Errorf("failed to find configuration file: %w", err)
-		}
-		logger.Debug("Found configuration file", "path", configFile)
-	} else {
-		logger.Debug("Using specified configuration file", "path", configFile)
-	}
-
-	// Load configuration
-	logger.Debug("Loading configuration from file")
-	kubaConfig, err := config.LoadSecretsConfig(configFile)
+	logger.Debug("Resolving merged configuration", "environment", environment, "config", configFile, "merge_upwards", configMergeUpwards)
+	_, merged, err := resolveMerged(context.Background(), secrets.NewSecretManagerFactory(), configFile, environment)
 	if err != nil {
-		return fmt.Errorf("failed to load configuration: %w", err)
+		return err
 	}
-	logger.Debug("Configuration loaded successfully")
-
-	// Get environment configuration
-	logger.Debug("Getting environment configuration", "environment", environment)
-	env, err := kubaConfig.GetEnvironment(environment)
-	if err != nil {
-		return fmt.Errorf("failed to get environment '%s': %w", environment, err)
-	}
-	logger.Debug("Environment configuration retrieved", "environment", environment, "provider", env.Provider, "env_count", len(env.Env))
-
-	// Create secrets manager factory
-	logger.Debug("Creating secrets manager factory")
-	factory := secrets.NewSecretManagerFactory()
-
-	// Get secrets for the environment
-	ctx := context.Background()
-	logger.Debug("Fetching secrets from cloud providers")
-	secrets, _, _, err := factory.GetSecretsForEnvironmentWithCache(ctx, env, configFile, environment)
-	if err != nil {
-		return fmt.Errorf("failed to get secrets: %w", err)
-	}
-	logger.Debug("Secrets retrieved successfully", "count", len(secrets))
+	logger.Debug("Secrets retrieved successfully", "count", len(merged.Vars))
 
 	// Prepare environment variables (used for both execution modes)
 	var cmdEnv []string
 	if contain {
 		// Only use secrets from ws.yaml, do not merge with OS environment
-		cmdEnv = make([]string, 0, len(secrets))
+		cmdEnv = make([]string, 0, len(merged.Vars))
 	} else {
 		// Default behavior: merge OS environment with secrets
 		cmdEnv = os.Environ()
 	}
-	for key, value := range secrets {
-		cmdEnv = append(cmdEnv, fmt.Sprintf("%s=%s", key, value))
+	for key, variable := range merged.Vars {
+		cmdEnv = append(cmdEnv, fmt.Sprintf("%s=%s", key, variable.Value))
 	}
-	logger.Debug("Environment variables set", "secrets_count", len(secrets), "total_env_vars", len(cmdEnv))
+	logger.Debug("Environment variables set", "secrets_count", len(merged.Vars), "total_env_vars", len(cmdEnv))
 
 	// Prepare command execution
 	var cmd *exec.Cmd

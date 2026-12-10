@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/dont-be-evil-company/withsecrets/v2/internal/config"
 	"github.com/dont-be-evil-company/withsecrets/v2/internal/lib/log"
 	"github.com/dont-be-evil-company/withsecrets/v2/internal/lib/secrets"
 	"github.com/spf13/cobra"
@@ -36,57 +35,46 @@ It provides clear feedback about authentication status and permissions for each 
 func init() {
 	testCmd.Flags().StringVarP(&testEnvironment, "env", "e", "default", "Environment to use (default: default)")
 	testCmd.Flags().StringVarP(&testConfigFile, "config", "c", "", "Path to ws.yaml configuration file")
+	addMergeUpwardsFlag(testCmd)
 	rootCmd.AddCommand(testCmd)
 }
 
 func runTest() error {
 	logger := log.NewLogger()
 
-	// Find configuration file if not specified
-	cfgPath := testConfigFile
-	if cfgPath == "" {
-		logger.Debug("No config file specified, searching for ws.yaml")
-		path, err := config.FindConfigFile()
-		if err != nil {
-			return fmt.Errorf("failed to find configuration file: %w", err)
-		}
-		cfgPath = path
-		logger.Debug("Found configuration file", "path", cfgPath)
-	} else {
-		logger.Debug("Using specified configuration file", "path", cfgPath)
-	}
-
-	// Load configuration
-	logger.Debug("Loading configuration from file")
-	kubaConfig, err := config.LoadSecretsConfig(cfgPath)
+	logger.Debug("Resolving merged configuration", "environment", testEnvironment, "config", testConfigFile, "merge_upwards", configMergeUpwards)
+	files, err := projectFiles(testConfigFile)
 	if err != nil {
-		return fmt.Errorf("failed to load configuration: %w", err)
+		return err
 	}
-	logger.Debug("Configuration loaded successfully")
 
-	// Get environment configuration
-	logger.Debug("Getting environment configuration", "environment", testEnvironment)
-	env, err := kubaConfig.GetEnvironment(testEnvironment)
+	fmt.Printf("\nMerged %d config file", len(files))
+	if len(files) != 1 {
+		fmt.Print("s")
+	}
+	fmt.Print(":\n")
+	for _, path := range files {
+		fmt.Printf("  %s\n", path)
+	}
+	fmt.Println()
+
+	envName := testEnvironment
+	if envName == "" {
+		envName = "default"
+	}
+	contributing, err := secrets.ContributingEnvironments(files, envName)
 	if err != nil {
-		return fmt.Errorf("failed to get environment '%s': %w", testEnvironment, err)
+		return err
 	}
 
-	// Create secrets manager factory
-	logger.Debug("Creating secrets manager factory")
-	factory := secrets.NewSecretManagerFactory()
-	ctx := context.Background()
-
-	// Step 1: Test authorization for all providers used in this environment
-	fmt.Printf("\n=== Testing Authorization ===\n\n")
-
-	// Collect unique providers from the environment
+	// Collect unique providers from every file that defines this environment.
 	providers := make(map[string]string) // provider -> projectID
-	providers[env.Provider] = env.Project
-
-	// Also check item-level providers
-	envItems := env.GetEnvItems()
-	for _, item := range envItems {
-		if item.Provider != "" {
+	for _, env := range contributing {
+		providers[env.Provider] = env.Project
+		for _, item := range env.GetEnvItems() {
+			if item.Provider == "" {
+				continue
+			}
 			project := item.Project
 			if project == "" {
 				project = env.Project
@@ -94,6 +82,12 @@ func runTest() error {
 			providers[item.Provider] = project
 		}
 	}
+
+	factory := secrets.NewSecretManagerFactory()
+	ctx := context.Background()
+
+	// Step 1: Test authorization for all providers used in this environment
+	fmt.Printf("=== Testing Authorization ===\n\n")
 
 	// Test authorization for each provider
 	authResults := make(map[string]*secrets.AuthorizationTestResult)
@@ -145,13 +139,13 @@ func runTest() error {
 	// Step 2: Attempt to retrieve secrets
 	fmt.Printf("=== Testing Secret Retrieval ===\n\n")
 	logger.Debug("Fetching secrets and values for environment")
-	values, _, _, err := factory.GetSecretsForEnvironmentWithCache(ctx, env, cfgPath, testEnvironment)
+	merged, err := secrets.ResolveMergedEnvironment(ctx, factory, files, envName)
 	if err != nil {
 		return fmt.Errorf("failed to retrieve values: %w", err)
 	}
 
 	// Success summary
-	fmt.Printf("✅ Successfully retrieved %d values for environment '%s'\n", len(values), testEnvironment)
+	fmt.Printf("✅ Successfully retrieved %d values for environment '%s'\n", len(merged.Vars), envName)
 
 	// If authorization failed, remind user
 	if !allAuthPassed {

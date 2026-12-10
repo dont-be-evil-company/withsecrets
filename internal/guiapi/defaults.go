@@ -91,15 +91,12 @@ func applyGCPDefaults(globalCfg *config.GlobalConfig, provider string, allLocati
 }
 
 // GetCreateOptions returns pre-filled create form options for an environment.
-func GetCreateOptions(ctx context.Context, configPath, envName string) (*CreateOptions, error) {
-	cfg, err := config.LoadSecretsConfig(configPath)
+func GetCreateOptions(ctx context.Context, project Project, envName string) (*CreateOptions, error) {
+	ref, err := secrets.LookupEnv(project.Files, envName)
 	if err != nil {
 		return nil, err
 	}
-	env, err := cfg.GetEnvironment(envName)
-	if err != nil {
-		return nil, err
-	}
+	env := &ref.Env
 
 	globalCfg, err := config.LoadGlobalConfig()
 	if err != nil {

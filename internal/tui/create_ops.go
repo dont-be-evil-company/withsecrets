@@ -20,6 +20,7 @@ type createInput struct {
 	project     string
 	envName     string
 	configPath  string
+	files       []string
 }
 
 func (m *Model) snapshotCreateInput() createInput {
@@ -36,6 +37,7 @@ func (m *Model) snapshotCreateInput() createInput {
 		project:     m.selectedEnv.Project,
 		envName:     m.selectedEnvName,
 		configPath:  m.configPath,
+		files:       append([]string(nil), m.files...),
 	}
 }
 
@@ -63,6 +65,7 @@ func (m *Model) doCreateFromForm(in createInput) error {
 	}
 	return guiapi.CreateSecret(m.ctx, guiapi.CreateInput{
 		ConfigPath:  in.configPath,
+		Files:       in.files,
 		EnvName:     in.envName,
 		EnvVar:      in.envVar,
 		Kind:        kind,

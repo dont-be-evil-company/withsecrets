@@ -19,6 +19,7 @@ import (
 
 type Model struct {
 	ctx        context.Context
+	files      []string
 	configPath string
 
 	cfg       *config.SecretsConfig
@@ -95,7 +96,11 @@ func (m *Model) sizeFormToModalBody(f *huh.Form) *huh.Form {
 	return f.WithWidth(innerW).WithHeight(bodyH)
 }
 
-func New(ctx context.Context, configPath string) (*Model, error) {
+func New(ctx context.Context, files []string) (*Model, error) {
+	if len(files) == 0 {
+		return nil, fmt.Errorf("no config file")
+	}
+	configPath := files[len(files)-1]
 	cfg, err := config.LoadSecretsConfig(configPath)
 	if err != nil {
 		return nil, err
@@ -106,15 +111,18 @@ func New(ctx context.Context, configPath string) (*Model, error) {
 		return nil, err
 	}
 
-	envNames := make([]string, 0, len(cfg.Environments))
-	for name := range cfg.Environments {
-		envNames = append(envNames, name)
+	summaries, err := guiapi.ListEnvironments(guiapi.Project{Files: files})
+	if err != nil {
+		return nil, err
 	}
-	sort.Strings(envNames)
 
-	items := make([]list.Item, 0, len(envNames))
-	for _, n := range envNames {
-		items = append(items, envItem{name: n})
+	items := make([]list.Item, 0, len(summaries))
+	for _, summary := range summaries {
+		items = append(items, envItem{
+			name:       summary.Name,
+			sourceFile: summary.SourceFile,
+			inherited:  summary.Inherited,
+		})
 	}
 
 	delegate := vhsEnvDelegate()
@@ -131,10 +139,11 @@ func New(ctx context.Context, configPath string) (*Model, error) {
 
 	t := table.New(
 		table.WithColumns([]table.Column{
-			{Title: "Env Var", Width: 28},
-			{Title: "Value", Width: 32},
+			{Title: "Env Var", Width: 24},
+			{Title: "Value", Width: 28},
 			{Title: "Provider", Width: 10},
-			{Title: "Ref", Width: 28},
+			{Title: "Ref", Width: 24},
+			{Title: "Source", Width: 16},
 		}),
 		table.WithRows(nil),
 		table.WithFocused(true),
@@ -143,6 +152,7 @@ func New(ctx context.Context, configPath string) (*Model, error) {
 
 	return &Model{
 		ctx:               ctx,
+		files:             append([]string(nil), files...),
 		configPath:        configPath,
 		cfg:               cfg,
 		globalCfg:         globalCfg,
@@ -271,7 +281,7 @@ func (m *Model) reloadSecrets() error {
 		return fmt.Errorf("no environment selected")
 	}
 
-	apiRows, err := guiapi.ListSecrets(m.ctx, m.configPath, m.selectedEnvName)
+	apiRows, err := guiapi.ListSecrets(m.ctx, m.project(), m.selectedEnvName)
 	if err != nil {
 		return err
 	}
@@ -295,6 +305,8 @@ func (m *Model) reloadSecrets() error {
 			paths:       append([]string(nil), r.Paths...),
 			providerKey: r.ProviderKey,
 			isMapping:   r.IsMapping,
+			inherited:   r.Inherited,
+			source:      r.Source,
 		})
 	}
 
@@ -308,7 +320,7 @@ func (m *Model) applyFilterToTable() {
 
 	filtered := make([]secretRow, 0, len(m.allRows))
 	for _, r := range m.allRows {
-		if q == "" || strings.Contains(strings.ToLower(r.envVar), q) || strings.Contains(strings.ToLower(r.ref), q) {
+		if q == "" || strings.Contains(strings.ToLower(r.envVar), q) || strings.Contains(strings.ToLower(r.ref), q) || strings.Contains(strings.ToLower(r.source), q) {
 			filtered = append(filtered, r)
 		}
 	}
@@ -325,7 +337,7 @@ func (m *Model) applyFilterToTable() {
 		} else {
 			ref = r.refKind + ":" + ref
 		}
-		trows = append(trows, table.Row{r.envVar, val, r.provider, ref})
+		trows = append(trows, table.Row{r.envVar, val, r.provider, ref, r.source})
 	}
 	m.secretTable.SetRows(trows)
 }
@@ -437,13 +449,13 @@ func (m *Model) updateSecrets(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if !ok {
 				return m, nil
 			}
-			if !canMutateRow(r) {
+			if !canEditRow(r) {
 				m.errMsg = "edit is only supported for secret and path mappings"
 				return m, nil
 			}
 			m.editTarget = &r
 			m.editSave = false
-			if isPathKind(r.refKind) && r.isMapping {
+			if isPathKind(r.refKind) && r.isMapping && !r.inherited {
 				m.editIsPath = true
 				m.editPaths = strings.Join(r.paths, "\n")
 				m.editValue = ""
@@ -462,7 +474,11 @@ func (m *Model) updateSecrets(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if !ok {
 				return m, nil
 			}
-			if !canMutateRow(r) {
+			if r.inherited {
+				m.errMsg = fmt.Sprintf("%s is inherited from %s", r.envVar, r.source)
+				return m, nil
+			}
+			if !canDeleteRow(r) {
 				m.errMsg = "delete is only supported for secret and path mappings"
 				return m, nil
 			}
@@ -475,6 +491,8 @@ func (m *Model) updateSecrets(msg tea.Msg) (tea.Model, tea.Cmd) {
 					key = r.ref
 				}
 				m.confirmText = fmt.Sprintf("Delete provider %s '%s'?\n\nEnv var: %s\nThe path mapping in ws.yaml will be kept.", r.refKind, key, r.envVar)
+			} else if r.refKind == "value" {
+				m.confirmText = fmt.Sprintf("Remove '%s' from the closest ws.yaml?", r.envVar)
 			} else {
 				m.confirmText = fmt.Sprintf("Delete provider secret '%s'?\n\nEnv var: %s\nProvider: %s", r.ref, r.envVar, r.provider)
 			}
@@ -603,10 +621,10 @@ func (m *Model) updateEdit(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) saveEdit(row secretRow, newValue, pathsText string) error {
-	if isPathKind(row.refKind) && row.isMapping {
-		return guiapi.UpdatePathMapping(m.ctx, m.configPath, m.selectedEnvName, row.envVar, config.ParsePathLines(pathsText))
+	if isPathKind(row.refKind) && row.isMapping && !row.inherited {
+		return guiapi.UpdatePathMapping(m.ctx, m.project(), m.selectedEnvName, row.envVar, config.ParsePathLines(pathsText))
 	}
-	return guiapi.UpdateSecret(m.ctx, m.configPath, m.selectedEnvName, row.envVar, newValue)
+	return guiapi.UpdateSecret(m.ctx, m.project(), m.selectedEnvName, row.envVar, newValue)
 }
 
 func (m *Model) updateCreate(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -812,17 +830,29 @@ func (m *Model) updateError(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
+func (m *Model) project() guiapi.Project {
+	return guiapi.Project{Files: m.files}
+}
+
+func (m *Model) refreshSelectedEnv() {
+	if m.selectedEnvName == "" {
+		return
+	}
+	cfg, err := config.LoadSecretsConfig(m.configPath)
+	if err != nil {
+		return
+	}
+	m.cfg = cfg
+	if env, err := cfg.GetEnvironment(m.selectedEnvName); err == nil {
+		m.selectedEnv = env
+	}
+}
+
 func (m *Model) doDelete(row secretRow) error {
-	if err := guiapi.DeleteSecret(m.ctx, m.configPath, m.selectedEnvName, row.envVar); err != nil {
+	if err := guiapi.DeleteSecret(m.ctx, m.project(), m.selectedEnvName, row.envVar); err != nil {
 		return err
 	}
-
-	if cfg, err := config.LoadSecretsConfig(m.configPath); err == nil {
-		m.cfg = cfg
-		if env, err := m.cfg.GetEnvironment(m.selectedEnvName); err == nil {
-			m.selectedEnv = env
-		}
-	}
+	m.refreshSelectedEnv()
 	return nil
 }
 
@@ -843,7 +873,7 @@ func (m *Model) setSecretTableColumns(innerW int) {
 	// columns. Column.Width applies to the cell content area, but the final rendered
 	// width includes extra "chrome". We therefore reserve a conservative overhead
 	// budget so the table never exceeds innerW.
-	const cols = 4
+	const cols = 5
 	// Default table styles include left+right cell padding (commonly 1 each),
 	// plus at least 1 char gap between columns.
 	cellPaddingLR := 2 // 1 left + 1 right (conservative)
@@ -855,16 +885,16 @@ func (m *Model) setSecretTableColumns(innerW int) {
 	}
 
 	// Minimums for usability.
-	minEnv, minVal, minProv, minRef := 8, 10, 8, 10
-	minTotal := minEnv + minVal + minProv + minRef
+	minEnv, minVal, minProv, minRef, minSource := 8, 10, 8, 10, 8
+	minTotal := minEnv + minVal + minProv + minRef + minSource
 	if avail < minTotal {
 		// If extremely narrow, shrink everything but keep provider readable-ish.
-		minEnv, minVal, minRef = 6, 6, 6
-		minTotal = minEnv + minVal + minProv + minRef
+		minEnv, minVal, minRef, minSource = 6, 6, 6, 6
+		minTotal = minEnv + minVal + minProv + minRef + minSource
 	}
 
-	envW, valW, provW, refW := minEnv, minVal, minProv, minRef
-	remaining := avail - (envW + valW + provW + refW)
+	envW, valW, provW, refW, sourceW := minEnv, minVal, minProv, minRef, minSource
+	remaining := avail - (envW + valW + provW + refW + sourceW)
 	if remaining < 0 {
 		remaining = 0
 	}
@@ -891,6 +921,10 @@ func (m *Model) setSecretTableColumns(innerW int) {
 		if remaining == 0 {
 			break
 		}
+		add(&sourceW, 1)
+		if remaining == 0 {
+			break
+		}
 		add(&provW, 1)
 	}
 
@@ -899,5 +933,6 @@ func (m *Model) setSecretTableColumns(innerW int) {
 		{Title: "Value", Width: valW},
 		{Title: "Provider", Width: provW},
 		{Title: "Ref", Width: refW},
+		{Title: "Source", Width: sourceW},
 	})
 }

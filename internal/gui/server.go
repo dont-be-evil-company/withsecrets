@@ -22,8 +22,8 @@ const (
 )
 
 type Options struct {
-	ConfigPath string
-	NoBrowser  bool
+	Files     []string
+	NoBrowser bool
 }
 
 type errorResponse struct {
@@ -49,7 +49,7 @@ func Run(ctx context.Context, opts Options) error {
 	if err != nil {
 		return fmt.Errorf("failed to initialize gui auth: %w", err)
 	}
-	registerAPIRoutes(mux, opts.ConfigPath, auth)
+	registerAPIRoutes(mux, guiapi.Project{Files: opts.Files}, auth)
 	mux.Handle("/", localhostStaticHandler(webDir))
 
 	server := &http.Server{
@@ -120,12 +120,12 @@ func localhostStaticHandler(webDir string) http.Handler {
 	})
 }
 
-func registerAPIRoutes(mux *http.ServeMux, configPath string, auth *guiAuth) {
+func registerAPIRoutes(mux *http.ServeMux, project guiapi.Project, auth *guiAuth) {
 	mux.HandleFunc("GET /api/auth/token", auth.handleToken)
 
 	guard := auth.apiGuard
 	mux.Handle("GET /api/environments", guard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		envs, err := guiapi.ListEnvironments(configPath)
+		envs, err := guiapi.ListEnvironments(project)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err)
 			return
@@ -135,7 +135,7 @@ func registerAPIRoutes(mux *http.ServeMux, configPath string, auth *guiAuth) {
 
 	mux.Handle("GET /api/environments/{env}/secrets", guard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		env := r.PathValue("env")
-		rows, err := guiapi.ListSecrets(r.Context(), configPath, env)
+		rows, err := guiapi.ListSecrets(r.Context(), project, env)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err)
 			return
@@ -146,7 +146,7 @@ func registerAPIRoutes(mux *http.ServeMux, configPath string, auth *guiAuth) {
 	mux.Handle("GET /api/environments/{env}/secrets/{var}", guard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		env := r.PathValue("env")
 		envVar := r.PathValue("var")
-		val, err := guiapi.GetSecret(r.Context(), configPath, env, envVar)
+		val, err := guiapi.GetSecret(r.Context(), project, env, envVar)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err)
 			return
@@ -170,8 +170,14 @@ func registerAPIRoutes(mux *http.ServeMux, configPath string, auth *guiAuth) {
 			writeError(w, http.StatusBadRequest, err)
 			return
 		}
-		err := guiapi.CreateSecret(r.Context(), guiapi.CreateInput{
-			ConfigPath:  configPath,
+		closest, err := project.Closest()
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, err)
+			return
+		}
+		err = guiapi.CreateSecret(r.Context(), guiapi.CreateInput{
+			ConfigPath:  closest,
+			Files:       project.Files,
 			EnvName:     env,
 			EnvVar:      body.EnvVar,
 			Kind:        body.Kind,
@@ -202,9 +208,9 @@ func registerAPIRoutes(mux *http.ServeMux, configPath string, auth *guiAuth) {
 		}
 		var err error
 		if body.Paths != nil {
-			err = guiapi.UpdatePathMapping(r.Context(), configPath, env, envVar, body.Paths)
+			err = guiapi.UpdatePathMapping(r.Context(), project, env, envVar, body.Paths)
 		} else {
-			err = guiapi.UpdateSecret(r.Context(), configPath, env, envVar, body.Value)
+			err = guiapi.UpdateSecret(r.Context(), project, env, envVar, body.Value)
 		}
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err)
@@ -216,7 +222,7 @@ func registerAPIRoutes(mux *http.ServeMux, configPath string, auth *guiAuth) {
 	mux.Handle("DELETE /api/environments/{env}/secrets/{var}", guard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		env := r.PathValue("env")
 		envVar := r.PathValue("var")
-		if err := guiapi.DeleteSecret(r.Context(), configPath, env, envVar); err != nil {
+		if err := guiapi.DeleteSecret(r.Context(), project, env, envVar); err != nil {
 			writeError(w, http.StatusInternalServerError, err)
 			return
 		}
@@ -225,7 +231,7 @@ func registerAPIRoutes(mux *http.ServeMux, configPath string, auth *guiAuth) {
 
 	mux.Handle("GET /api/environments/{env}/create-options", guard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		env := r.PathValue("env")
-		opts, err := guiapi.GetCreateOptions(r.Context(), configPath, env)
+		opts, err := guiapi.GetCreateOptions(r.Context(), project, env)
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err)
 			return

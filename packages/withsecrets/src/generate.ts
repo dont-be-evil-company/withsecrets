@@ -8,6 +8,12 @@ export interface GenerateOptions {
   cwd?: string;
   config?: string;
   out?: string;
+  configMergeUpwards?: string | number;
+}
+
+export function configMergeArgument(value: string | number | undefined): string {
+  if (value === undefined || value === "") return "infinity";
+  return String(value);
 }
 
 export interface SchemaDocument {
@@ -99,7 +105,7 @@ export function generate(options: GenerateOptions = {}): string {
     : path.join(path.dirname(config), "withsecrets-env.d.ts");
   let stdout: string;
   try {
-    stdout = execFileSync(resolveBinary(), ["schema", "--config", config], {
+    stdout = execFileSync(resolveBinary(), ["schema", "--config", config, "--config-merge-upwards", configMergeArgument(options.configMergeUpwards)], {
       encoding: "utf8",
       cwd,
       stdio: ["ignore", "pipe", "pipe"],

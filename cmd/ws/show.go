@@ -8,7 +8,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/dont-be-evil-company/withsecrets/v2/internal/config"
 	"github.com/dont-be-evil-company/withsecrets/v2/internal/lib/log"
 	"github.com/dont-be-evil-company/withsecrets/v2/internal/lib/secrets"
 	"github.com/spf13/cobra"
@@ -52,6 +51,7 @@ Examples:
   ws show --sensitive        # Show all variables with redacted values`,
 	Args: cobra.ArbitraryArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		args = applyBareMergeUpwards(cmd, args)
 		envFlag := cmd.Flags().Lookup("env")
 		listEnvironments := envFlag != nil && envFlag.Changed && showEnvironment == showListEnvironmentsValue
 
@@ -72,6 +72,7 @@ func init() {
 	showCmd.Flags().StringVarP(&showConfigFile, "config", "c", "", "Path to ws.yaml configuration file")
 	showCmd.Flags().BoolVar(&showSensitive, "sensitive", false, "Redact sensitive values")
 	showCmd.Flags().StringVarP(&showOutput, "output", "o", "dotenv", "Output format: dotenv (default), json, shell, typed")
+	addMergeUpwardsFlag(showCmd)
 	envFlag := showCmd.Flags().Lookup("env")
 	if envFlag != nil {
 		envFlag.NoOptDefVal = showListEnvironmentsValue
@@ -88,59 +89,38 @@ func runShowCommand(patterns []string, listEnvironments bool) error {
 		listEnvironments = false
 	}
 
-	// Find configuration file if not specified
-	if showConfigFile == "" {
-		var err error
-		logger.Debug("No config file specified, searching for ws.yaml")
-		showConfigFile, err = config.FindConfigFile()
-		if err != nil {
-			return fmt.Errorf("failed to find configuration file: %w", err)
-		}
-		logger.Debug("Found configuration file", "path", showConfigFile)
-	} else {
-		logger.Debug("Using specified configuration file", "path", showConfigFile)
-	}
-
-	// Load configuration
-	logger.Debug("Loading configuration from file")
-	kubaConfig, err := config.LoadSecretsConfig(showConfigFile)
+	logger.Debug("Resolving merged configuration", "environment", showEnvironment, "config", showConfigFile, "merge_upwards", configMergeUpwards)
+	files, err := projectFiles(showConfigFile)
 	if err != nil {
-		return fmt.Errorf("failed to load configuration: %w", err)
+		return err
 	}
-	logger.Debug("Configuration loaded successfully")
 
 	if listEnvironments {
 		logger.Debug("Listing available environments from configuration")
-		for _, envName := range getSortedEnvironmentNames(kubaConfig) {
+		names, err := secrets.EnvironmentNames(files)
+		if err != nil {
+			return err
+		}
+		for _, envName := range names {
 			fmt.Println(envName)
 		}
 		return nil
 	}
 
-	// Get environment configuration
-	logger.Debug("Getting environment configuration", "environment", showEnvironment)
-	env, err := kubaConfig.GetEnvironment(showEnvironment)
+	merged, err := secrets.ResolveMergedEnvironment(context.Background(), secrets.NewSecretManagerFactory(), files, showEnvironment)
 	if err != nil {
-		return fmt.Errorf("failed to get environment '%s': %w", showEnvironment, err)
+		return err
 	}
-	logger.Debug("Environment configuration retrieved", "environment", showEnvironment, "provider", env.Provider, "env_count", len(env.Env))
+	logger.Debug("Secrets retrieved successfully", "count", len(merged.Vars))
 
-	// Create secrets manager factory
-	logger.Debug("Creating secrets manager factory")
-	factory := secrets.NewSecretManagerFactory()
-
-	// Get secrets for the environment
-	ctx := context.Background()
-	logger.Debug("Fetching secrets from cloud providers")
-	secrets, _, declaringKeys, err := factory.GetSecretsForEnvironmentWithCache(ctx, env, showConfigFile, showEnvironment)
-	if err != nil {
-		return fmt.Errorf("failed to get secrets: %w", err)
+	secretsMap := make(map[string]string, len(merged.Vars))
+	for key, variable := range merged.Vars {
+		secretsMap[key] = variable.Value
 	}
-	logger.Debug("Secrets retrieved successfully", "count", len(secrets))
 
 	// Filter secrets based on patterns
-	filteredSecrets := filterSecrets(secrets, patterns)
-	logger.Debug("Filtered secrets", "original_count", len(secrets), "filtered_count", len(filteredSecrets))
+	filteredSecrets := filterSecrets(secretsMap, patterns)
+	logger.Debug("Filtered secrets", "original_count", len(secretsMap), "filtered_count", len(filteredSecrets))
 
 	// Prepare secrets for output
 	displaySecrets := make(map[string]string, len(filteredSecrets))
@@ -171,15 +151,11 @@ func runShowCommand(patterns []string, listEnvironments bool) error {
 	case "typed":
 		typed := make(map[string]typedVariable, len(displaySecrets))
 		for key, value := range displaySecrets {
-			declaring := ""
-			if declaringKeys != nil {
-				declaring = declaringKeys[key]
-			}
-			typ, description := config.VariableMeta(*env, key, declaring)
+			variable := merged.Vars[key]
 			typed[key] = typedVariable{
 				Value:       value,
-				Type:        typ,
-				Description: description,
+				Type:        variable.Type,
+				Description: variable.Description,
 			}
 		}
 		payload, err := json.MarshalIndent(typed, "", "  ")
@@ -233,15 +209,6 @@ func filterSecrets(secrets map[string]string, patterns []string) map[string]stri
 	}
 
 	return filtered
-}
-
-func getSortedEnvironmentNames(cfg *config.SecretsConfig) []string {
-	names := make([]string, 0, len(cfg.Environments))
-	for name := range cfg.Environments {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	return names
 }
 
 func getSortedKeys(values map[string]string) []string {

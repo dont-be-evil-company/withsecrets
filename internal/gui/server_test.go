@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/guiapi"
 	"github.com/stretchr/testify/require"
 )
 
@@ -130,7 +131,7 @@ func testAPIHandler(t *testing.T, configPath string) (*guiAuth, http.Handler) {
 	auth, err := newGUIAuth(testPort)
 	require.NoError(t, err)
 	mux := http.NewServeMux()
-	registerAPIRoutes(mux, configPath, auth)
+	registerAPIRoutes(mux, guiapi.ProjectOf(configPath), auth)
 	return auth, auth.middleware(mux)
 }
 

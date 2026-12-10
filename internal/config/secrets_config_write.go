@@ -345,3 +345,171 @@ func deleteMapKey(mapNode *yaml.Node, key string) {
 		}
 	}
 }
+
+func strNode(value string) *yaml.Node {
+	return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: value}
+}
+
+// ensureEnvironment returns the environment mapping, creating it when missing.
+// A new environment uses provider (default local) plus optional project and region.
+// An existing environment is left unchanged.
+func ensureEnvironment(root *yaml.Node, envName, provider, project, region string) (*yaml.Node, error) {
+	existing, err := getMapValue(root, envName)
+	if err != nil {
+		return nil, err
+	}
+	if existing != nil {
+		if existing.Kind != yaml.MappingNode {
+			return nil, fmt.Errorf("environment '%s' is not a mapping", envName)
+		}
+		return existing, nil
+	}
+	if strings.TrimSpace(provider) == "" {
+		provider = "local"
+	}
+	envNode := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	setMapKey(envNode, "provider", strNode(provider))
+	if project != "" {
+		setMapKey(envNode, "project", strNode(project))
+	}
+	if region != "" {
+		setMapKey(envNode, "region", strNode(region))
+	}
+	setMapKey(envNode, "env", &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"})
+	setMapKey(root, envName, envNode)
+	return envNode, nil
+}
+
+// UpsertLiteralValue writes a literal value mapping into the closest config.
+// When the environment is missing, it is created with provider (default local).
+// Non-empty typ and description are written. Existing description and type are
+// kept when the new values are empty.
+func UpsertLiteralValue(configPath, envName, envVar, value, typ, description, provider, project, region string) error {
+	if configPath == "" {
+		return fmt.Errorf("configPath is required")
+	}
+	if envName == "" {
+		envName = "default"
+	}
+	if envVar == "" {
+		return fmt.Errorf("envVar is required")
+	}
+	return editSecretsYAML(configPath, func(root *yaml.Node) error {
+		envNode, err := ensureEnvironment(root, envName, provider, project, region)
+		if err != nil {
+			return err
+		}
+		envMap, err := ensureMapKeyMap(envNode, "env")
+		if err != nil {
+			return err
+		}
+		existing, err := getMapValue(envMap, envVar)
+		if err != nil {
+			return err
+		}
+		valueNode := &yaml.Node{
+			Kind: yaml.MappingNode,
+			Tag:  "!!map",
+			Content: []*yaml.Node{
+				strNode("value"),
+				strNode(value),
+			},
+		}
+		copyMetaKeys(existing, valueNode)
+		if strings.TrimSpace(typ) != "" {
+			setMapKey(valueNode, "type", strNode(typ))
+		}
+		if strings.TrimSpace(description) != "" {
+			setMapKey(valueNode, "description", strNode(description))
+		}
+		setMapKey(envMap, envVar, valueNode)
+		return nil
+	})
+}
+
+// AddSecretKeyEnsuringEnv adds a secret-key mapping, creating the environment
+// with the given provider when it does not exist yet.
+func AddSecretKeyEnsuringEnv(configPath, envName, envVar, secretKey, provider, project, region string) error {
+	if configPath == "" {
+		return fmt.Errorf("configPath is required")
+	}
+	if envName == "" {
+		envName = "default"
+	}
+	if envVar == "" {
+		return fmt.Errorf("envVar is required")
+	}
+	if secretKey == "" {
+		return fmt.Errorf("secretKey is required")
+	}
+	return editSecretsYAML(configPath, func(root *yaml.Node) error {
+		envNode, err := ensureEnvironment(root, envName, provider, project, region)
+		if err != nil {
+			return err
+		}
+		envMap, err := ensureMapKeyMap(envNode, "env")
+		if err != nil {
+			return err
+		}
+		existing, err := getMapValue(envMap, envVar)
+		if err != nil {
+			return err
+		}
+		valueNode := &yaml.Node{
+			Kind: yaml.MappingNode,
+			Tag:  "!!map",
+			Content: []*yaml.Node{
+				strNode("secret-key"),
+				strNode(secretKey),
+			},
+		}
+		copyMetaKeys(existing, valueNode)
+		setMapKey(envMap, envVar, valueNode)
+		return nil
+	})
+}
+
+// AddPathEnsuringEnv adds a path mapping, creating the environment when needed.
+func AddPathEnsuringEnv(configPath, envName, envVar, kind string, paths []string, provider, project, region string) error {
+	if configPath == "" {
+		return fmt.Errorf("configPath is required")
+	}
+	if envName == "" {
+		envName = "default"
+	}
+	if envVar == "" {
+		return fmt.Errorf("envVar is required")
+	}
+	if kind != "secret-path" && kind != "param-path" {
+		return fmt.Errorf("kind must be secret-path or param-path")
+	}
+	cleaned := NormalizePaths(paths)
+	if len(cleaned) == 0 {
+		return fmt.Errorf("at least one path is required")
+	}
+	return editSecretsYAML(configPath, func(root *yaml.Node) error {
+		envNode, err := ensureEnvironment(root, envName, provider, project, region)
+		if err != nil {
+			return err
+		}
+		envMap, err := ensureMapKeyMap(envNode, "env")
+		if err != nil {
+			return err
+		}
+		existing, err := getMapValue(envMap, envVar)
+		if err != nil {
+			return err
+		}
+		valueNode := &yaml.Node{
+			Kind: yaml.MappingNode,
+			Tag:  "!!map",
+			Content: []*yaml.Node{
+				strNode(kind),
+				PathValueNode(cleaned),
+			},
+		}
+		copyMetaKeys(existing, valueNode)
+		setMapKey(envMap, envVar, valueNode)
+		return nil
+	})
+}

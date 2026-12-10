@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
@@ -91,6 +91,67 @@ prod:
     assert.equal(prod.process.env.WS_LOAD_PORT, 9090);
     assert.equal(process.env.WS_LOAD_PORT, "9090");
   } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+void test("load and generate merge parent configs with the child winning", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "ws-merge-"));
+  const child = path.join(root, "app");
+  mkdirSync(child);
+  writeFileSync(
+    path.join(root, "ws.yaml"),
+    `default:
+  provider: local
+  env:
+    WS_MERGE_PARENT:
+      value: "1"
+      type: int
+    WS_MERGE_SHARED:
+      value: "1"
+      type: int
+`,
+  );
+  writeFileSync(
+    path.join(child, "ws.yaml"),
+    `default:
+  provider: local
+  env:
+    WS_MERGE_SHARED:
+      value: "2"
+      type: int
+    WS_MERGE_CHILD:
+      value: child
+`,
+  );
+
+  const saved = {
+    WS_MERGE_PARENT: process.env.WS_MERGE_PARENT,
+    WS_MERGE_SHARED: process.env.WS_MERGE_SHARED,
+    WS_MERGE_CHILD: process.env.WS_MERGE_CHILD,
+  };
+  const savedCwd = process.cwd();
+  process.chdir(child);
+  try {
+    const ws = withsecrets.load();
+    assert.equal(ws.process.env.WS_MERGE_PARENT, 1);
+    assert.equal(ws.process.env.WS_MERGE_SHARED, 2);
+    assert.equal(ws.process.env.WS_MERGE_CHILD, "child");
+
+    const merged = readFileSync(generate({ cwd: child }), "utf8");
+    assert.match(merged, /WS_MERGE_PARENT: number;/);
+    assert.match(merged, /WS_MERGE_SHARED: number;/);
+    assert.match(merged, /WS_MERGE_CHILD: string;/);
+
+    const closest = readFileSync(generate({ cwd: child, configMergeUpwards: 0 }), "utf8");
+    assert.doesNotMatch(closest, /WS_MERGE_PARENT/);
+    assert.match(closest, /WS_MERGE_SHARED: number;/);
+    assert.match(closest, /WS_MERGE_CHILD: string;/);
+  } finally {
+    process.chdir(savedCwd);
     for (const [key, value] of Object.entries(saved)) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;

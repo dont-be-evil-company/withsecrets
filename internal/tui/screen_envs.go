@@ -2,6 +2,7 @@ package tui
 
 import (
 	tea "charm.land/bubbletea/v2"
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/config"
 )
 
 func (m *Model) updateEnvs(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -15,7 +16,16 @@ func (m *Model) updateEnvs(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "enter":
 			if it, ok := m.envList.SelectedItem().(envItem); ok {
 				m.selectedEnvName = it.name
-				env, err := m.cfg.GetEnvironment(it.name)
+				source := it.sourceFile
+				if source == "" {
+					source = m.configPath
+				}
+				cfg, err := config.LoadSecretsConfig(source)
+				if err != nil {
+					m.errMsg = err.Error()
+					return m, nil
+				}
+				env, err := cfg.GetEnvironment(it.name)
 				if err != nil {
 					m.errMsg = err.Error()
 					return m, nil

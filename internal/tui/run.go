@@ -6,8 +6,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-func Run(ctx context.Context, configPath string) error {
-	m, err := New(ctx, configPath)
+func Run(ctx context.Context, files []string) error {
+	m, err := New(ctx, files)
 	if err != nil {
 		return err
 	}

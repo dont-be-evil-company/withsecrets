@@ -71,6 +71,16 @@
 		return isPathKind(row.refKind);
 	}
 
+	function canEdit(row: SecretRow): boolean {
+		return Boolean(row.inherited) || row.refKind === "value" || canMutate(row);
+	}
+
+	function canDelete(row: SecretRow): boolean {
+		if (row.inherited) return false;
+		if (row.refKind === "value") return true;
+		return canMutate(row);
+	}
+
 	function parsePathLines(text: string): string[] {
 		return text
 			.split(/\r?\n/)
@@ -123,7 +133,8 @@
 			return (
 				row.envVar.toLowerCase().includes(q) ||
 				row.ref.toLowerCase().includes(q) ||
-				row.refKind.toLowerCase().includes(q)
+				row.refKind.toLowerCase().includes(q) ||
+				(row.source ?? "").toLowerCase().includes(q)
 			);
 		})
 	);
@@ -179,14 +190,14 @@
 
 	async function openEdit(row: SecretRow) {
 		if (!selectedEnv) return;
-		if (!canMutate(row)) {
+		if (!canEdit(row)) {
 			showError("Edit is only supported for secrets and path mappings");
 			return;
 		}
 		editEnvVar = row.envVar;
 		editKind = row.refKind;
-		editIsMapping = Boolean(row.isMapping);
-		if (isPathKind(row.refKind) && row.isMapping) {
+		editIsMapping = Boolean(row.isMapping) && !row.inherited;
+		if (isPathKind(row.refKind) && row.isMapping && !row.inherited) {
 			editPaths = (row.paths ?? []).join("\n");
 			editValue = "";
 		} else {
@@ -265,8 +276,12 @@
 	}
 
 	function openDelete(row: SecretRow) {
-		if (!canMutate(row)) {
-			showError("Delete is only supported for secrets and path mappings");
+		if (!canDelete(row)) {
+			showError(
+				row.inherited
+					? `${row.envVar} is inherited from ${row.source}`
+					: "Delete is only supported for secrets and path mappings"
+			);
 			return;
 		}
 		deleteEnvVar = row.envVar;
@@ -325,7 +340,9 @@
 						onclick={() => selectEnvironment(env.name)}
 					>
 						<div class="font-medium">{env.name}</div>
-						<div class="muted text-xs">{env.provider} · {env.project}</div>
+						<div class="muted text-xs">
+							{env.provider} · {env.project}{env.inherited ? " · inherited" : ""}
+						</div>
 					</button>
 				</li>
 			{/each}
@@ -370,6 +387,7 @@
 							<th>Value</th>
 							<th>Provider</th>
 							<th>Ref</th>
+							<th>Source</th>
 							<th></th>
 						</tr>
 					</thead>
@@ -382,19 +400,20 @@
 								<td class="text-sm">
 									{row.ref ? `${row.refKind}:${row.ref}` : row.refKind}
 								</td>
+								<td class="text-sm">{row.source}</td>
 								<td class="text-right">
 									<div class="flex justify-end gap-2">
 										<button type="button" class="success" onclick={() => openView(row)}>View</button>
 										<button
 											type="button"
-											class="{canMutate(row) ? "warning" : "invisible"}"
-											disabled={!canMutate(row)}
+											class="{canEdit(row) ? "warning" : "invisible"}"
+											disabled={!canEdit(row)}
 											onclick={() => openEdit(row)}>Edit</button
 										>
 										<button
 											type="button"
-											class="{canMutate(row) ? "danger" : "invisible"}"
-											disabled={!canMutate(row)}
+											class="{canDelete(row) ? "danger" : "invisible"}"
+											disabled={!canDelete(row)}
 											onclick={() => openDelete(row)}>Delete</button
 										>
 									</div>

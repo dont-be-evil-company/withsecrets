@@ -20,6 +20,23 @@ func canMutateRow(r secretRow) bool {
 	return isPathKind(r.refKind)
 }
 
+func canEditRow(r secretRow) bool {
+	if r.inherited || r.refKind == "value" {
+		return true
+	}
+	return canMutateRow(r)
+}
+
+func canDeleteRow(r secretRow) bool {
+	if r.inherited {
+		return false
+	}
+	if r.refKind == "value" {
+		return true
+	}
+	return canMutateRow(r)
+}
+
 type Screen int
 
 const (
@@ -33,10 +50,19 @@ const (
 	screenBusy
 )
 
-type envItem struct{ name string }
+type envItem struct {
+	name       string
+	sourceFile string
+	inherited  bool
+}
 
-func (e envItem) Title() string       { return e.name }
-func (e envItem) Description() string { return "" }
+func (e envItem) Title() string { return e.name }
+func (e envItem) Description() string {
+	if e.inherited {
+		return "inherited"
+	}
+	return ""
+}
 func (e envItem) FilterValue() string { return e.name }
 
 type secretRow struct {
@@ -50,6 +76,8 @@ type secretRow struct {
 	paths       []string
 	providerKey string
 	isMapping   bool
+	inherited   bool
+	source      string
 }
 
 // Messages emitted by async operations.

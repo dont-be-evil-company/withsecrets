@@ -1,10 +1,36 @@
 package guiapi
 
+import "fmt"
+
+// Project is the config files for one session, farthest file first.
+type Project struct {
+	Files []string
+}
+
+// ProjectOf is a single-file project. Tests and direct edits use it.
+func ProjectOf(path string) Project {
+	if path == "" {
+		return Project{}
+	}
+	return Project{Files: []string{path}}
+}
+
+// Closest is the file writes update.
+func (p Project) Closest() (string, error) {
+	if len(p.Files) == 0 {
+		return "", fmt.Errorf("no config file")
+	}
+	return p.Files[len(p.Files)-1], nil
+}
+
 // EnvironmentSummary describes a configured environment.
 type EnvironmentSummary struct {
-	Name     string `json:"name"`
-	Provider string `json:"provider"`
-	Project  string `json:"project"`
+	Name       string `json:"name"`
+	Provider   string `json:"provider"`
+	Project    string `json:"project"`
+	Inherited  bool   `json:"inherited"`
+	Source     string `json:"source,omitempty"`
+	SourceFile string `json:"sourceFile,omitempty"`
 }
 
 // SecretRow is a single secret mapping with resolved plain and masked values.
@@ -20,11 +46,17 @@ type SecretRow struct {
 	Project     string   `json:"project"`
 	Region      string   `json:"region,omitempty"`
 	IsMapping   bool     `json:"isMapping"`
+	Inherited   bool     `json:"inherited"`
+	Source      string   `json:"source,omitempty"`
+	SourceFile  string   `json:"sourceFile,omitempty"`
+	Type        string   `json:"type,omitempty"`
+	Description string   `json:"description,omitempty"`
 }
 
 // CreateInput holds fields for creating a secret and ws.yaml mapping.
 type CreateInput struct {
 	ConfigPath  string
+	Files       []string
 	EnvName     string
 	EnvVar      string
 	Kind        string // secret-key | secret-path | param-path; default secret-key

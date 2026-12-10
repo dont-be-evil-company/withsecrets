@@ -1,0 +1,9 @@
+# yaml-language-server: $schema=https://withsecrets.com/ws.schema.json
+---
+default:
+  provider: local
+  env:
+    PROJECT_NAME:
+      value: WithSecrets
+    NODE_ENV:
+      value: production

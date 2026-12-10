@@ -235,6 +235,8 @@ withsecrets provides several commands to help you manage your configuration:
 - `init [template]`: Initializes a new `ws.yaml` using a template
 - `run`: Runs an application with environment variables fetched from secrets
 - `show`: Displays the effective environment variables for a given configuration
+- `source`: Prints shell commands that export the selected environment into the current shell
+- `unsource`: Prints shell commands that unset the variables exported by `ws source`
 - `test`: Tests the configuration and secret retrieval without running an application
 - `update`: Updates withsecrets to the latest version
 - `version`: Displays the current version of withsecrets
@@ -264,6 +266,14 @@ ws schema
 # Show resolved values with type metadata
 ws show --output typed
 
+# Export the merged environment into the current shell
+eval "$(ws source)"
+eval "$(ws source --env production)"
+eval "$(ws unsource)"
+
+# Use only the closest ws.yaml
+ws source --config-merge-upwards 0
+
 # Show changelog (contents at built-time)
 ws changelog
 
@@ -283,11 +293,41 @@ ws --help
 - `--version`: Show version information
 - `--help, -h`: Show help information
 
+**Config merge:**
+
+`run`, `show`, `test`, `schema`, `source`, `unsource`, `gui`, and `tui` merge every `ws.yaml` from the working directory up to the filesystem root. The closest file wins each variable. `--config-merge-upwards` accepts `infinity` (the default) or a non-negative integer. Passing the flag with no value means infinity. `0` keeps only the closest file. `2` keeps the start directory plus two parents, and directories without a config still count. An explicit `--config` file is the closest file, and the walk continues from its directory.
+
 **Run Command Flags:**
 
 - `--env, -e`: Specify environment (default: "default")
 - `--config, -c`: Path to configuration file
 - `--contain`: Only use environment variables from ws.yaml, do not merge with OS environment
+- `--config-merge-upwards`: How many parent directories to merge (`infinity` by default, including when the flag has no value; `0` for the closest file only)
+
+### Loading variables into the current shell
+
+`ws source` prints a script. Evaluating it exports the selected environment into the shell that is running now. `ws unsource` prints the matching `unset` commands. It removes those variables and does not restore values that were set before `source`.
+
+```sh
+# bash, zsh, and sh
+eval "$(ws source)"
+eval "$(ws source --env production)"
+eval "$(ws unsource)"
+
+# fish
+ws source | source
+ws unsource | source
+
+# PowerShell
+Invoke-Expression (ws source | Out-String)
+Invoke-Expression (ws unsource | Out-String)
+
+# cmd
+ws source --shell cmd > "%TEMP%\ws-source.bat" && call "%TEMP%\ws-source.bat"
+ws unsource --shell cmd > "%TEMP%\ws-unsource.bat" && call "%TEMP%\ws-unsource.bat"
+```
+
+`--shell` accepts `auto`, `bash`, `zsh`, `fish`, `sh`, `powershell`, or `cmd`. `auto` reads the parent process and then `$SHELL`. A later `ws source` unsets names that disappeared since the previous one. Those names are stored in `__WS_SOURCED_KEYS`.
 
 **Test Command Flags:**
 

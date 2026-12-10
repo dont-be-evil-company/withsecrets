@@ -48,6 +48,7 @@ Example:
 
 func init() {
 	schemaCmd.Flags().StringVarP(&schemaConfigFile, "config", "c", "", "Path to ws.yaml configuration file")
+	addMergeUpwardsFlag(schemaCmd)
 	rootCmd.AddCommand(schemaCmd)
 }
 
@@ -57,22 +58,13 @@ func runSchemaCommand(ctx context.Context) error {
 	}
 	logger := log.NewLogger()
 
-	configFile := schemaConfigFile
-	if configFile == "" {
-		var err error
-		logger.Debug("No config file specified, searching for ws.yaml")
-		configFile, err = config.FindConfigFile()
-		if err != nil {
-			return fmt.Errorf("failed to find configuration file: %w", err)
-		}
-	}
-
-	cfg, err := config.LoadSecretsConfig(configFile)
+	logger.Debug("Resolving merged schema", "config", schemaConfigFile, "merge_upwards", configMergeUpwards)
+	files, err := projectFiles(schemaConfigFile)
 	if err != nil {
-		return fmt.Errorf("failed to load configuration: %w", err)
+		return err
 	}
 
-	doc, err := resolveSchema(ctx, cfg, configFile)
+	doc, err := resolveSchema(ctx, files)
 	if err != nil {
 		return err
 	}
@@ -84,33 +76,29 @@ func runSchemaCommand(ctx context.Context) error {
 	return nil
 }
 
-// resolveSchema resolves each environment once, infers shapes, and returns the
-// document only after every environment succeeds. Resolved values stay in
-// memory for inference and are not written to the document or to a file.
-func resolveSchema(ctx context.Context, cfg *config.SecretsConfig, configFile string) (config.SchemaDocument, error) {
-	names := make([]string, 0, len(cfg.Environments))
-	for name := range cfg.Environments {
+// resolveSchema resolves each merged environment once, infers shapes, and
+// returns the document only after every environment succeeds. Resolved values
+// stay in memory for inference and are not written to the document or to a file.
+func resolveSchema(ctx context.Context, files []string) (config.SchemaDocument, error) {
+	if err := ctx.Err(); err != nil {
+		return config.SchemaDocument{}, err
+	}
+	merged, err := secrets.ResolveAllEnvironments(ctx, secrets.NewStrictSecretManagerFactory(), files)
+	if err != nil {
+		return config.SchemaDocument{}, err
+	}
+	names := make([]string, 0, len(merged))
+	for name := range merged {
 		names = append(names, name)
 	}
 	sort.Strings(names)
 
-	factory := secrets.NewStrictSecretManagerFactory()
 	resolved := make(map[string]config.ResolvedEnvironment, len(names))
 	environments := make(map[string]config.Environment, len(names))
 	for _, name := range names {
-		if err := ctx.Err(); err != nil {
-			return config.SchemaDocument{}, err
-		}
-		env, err := cfg.GetEnvironment(name)
-		if err != nil {
-			return config.SchemaDocument{}, fmt.Errorf("failed to resolve environment %q: %w", name, err)
-		}
-		values, _, declaringKeys, err := factory.GetSecretsForEnvironmentWithCache(ctx, env, configFile, name)
-		if err != nil {
-			return config.SchemaDocument{}, fmt.Errorf("failed to resolve environment %q: %w", name, err)
-		}
-		environments[name] = *env
-		resolved[name] = config.ResolvedEnvironment{Values: values, DeclaringKeys: declaringKeys}
+		env, res := merged[name].SchemaInputs()
+		environments[name] = env
+		resolved[name] = res
 	}
 	doc, err := config.BuildSchema(environments, resolved)
 	if err != nil {

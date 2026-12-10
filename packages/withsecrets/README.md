@@ -23,6 +23,11 @@ so other libraries and child processes still see them.
 `withsecrets generate` resolves every environment in `ws.yaml` or `withsecrets.yaml` and
 writes `withsecrets-env.d.ts` next to the config.
 
+It merges parent configs up to the filesystem root. The closest file wins each
+variable. `--config-merge-upwards` with no value means infinity. `--config-merge-upwards 0` keeps only the closest file. `load` uses
+the same default, and accepts `{ configMergeUpwards }` when the two should match
+a smaller walk.
+
 Include that file in your TypeScript project.
 
 Environment names autocomplete on `load`.
@@ -32,6 +37,7 @@ Each variable's description, declared type, and nested shape show up on `ws.proc
 ```sh
 withsecrets generate
 # withsecrets generate --config ./ws.yaml --out ./src/env.d.ts
+# withsecrets generate --config-merge-upwards 0
 ```
 
 Generation contacts the configured secret providers.
