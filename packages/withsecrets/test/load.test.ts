@@ -127,7 +127,71 @@ prod:
   assert.match(text, /@withsecrets type int/);
   assert.match(text, /WS_LOAD_PORT: number;/);
   assert.match(text, /Feature flags/);
-  assert.match(text, /WS_LOAD_FLAGS: Record<string, unknown>;/);
+  assert.match(text, /WS_LOAD_FLAGS: Record<string, never>;/);
   assert.match(text, /prod:/);
   assert.match(text, /default:/);
+  assert.doesNotMatch(text, /\[name: string\]/);
+  assert.doesNotMatch(text, /8080/);
+});
+
+void test("generate infers nested json, stays deterministic, and keeps the previous file on failure", () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "ws-generate-nested-"));
+  const secret = "super-secret-value";
+  writeFileSync(
+    path.join(dir, "ws.yaml"),
+    `default:
+  provider: local
+  env:
+    APP_CONFIG:
+      value: '{"password":"${secret}","database":{"host":"db.internal","port":5432,"replicas":[{"host":"replica-host-secret","port":5432}]},"features":["search"],"empty":{}}'
+      type: json-object
+      description: Application config
+    MIXED:
+      value: '[1, "a", null]'
+      type: json-array
+prod:
+  provider: local
+  env:
+    APP_CONFIG:
+      value: '{"password":"${secret}","database":{"port":1,"host":"db.internal"},"features":["search"],"empty":{}}'
+      type: json-object
+`,
+  );
+
+  const out = generate({ cwd: dir });
+  const first = readFileSync(out, "utf8");
+  assert.doesNotMatch(first, new RegExp(secret));
+  assert.doesNotMatch(first, /db\.internal/);
+  assert.doesNotMatch(first, /replica-host-secret/);
+  assert.match(first, /replicas: Array</);
+  assert.match(first, /password: string;/);
+  assert.match(first, /features: string\[\];/);
+  assert.match(first, /empty: Record<string, never>;/);
+  assert.match(first, /MIXED: \(number \| string \| null\)\[\];/);
+
+  const second = readFileSync(generate({ cwd: dir }), "utf8");
+  assert.equal(first, second);
+
+  writeFileSync(
+    path.join(dir, "ws.yaml"),
+    `default:
+  provider: local
+  env:
+    APP_CONFIG:
+      value: 'not-json ${secret}'
+      type: json-object
+`,
+  );
+  assert.throws(
+    () => generate({ cwd: dir }),
+    (error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      assert.match(message, /APP_CONFIG/);
+      assert.doesNotMatch(message, new RegExp(secret));
+      assert.doesNotMatch(message, /not-json/);
+      return true;
+    },
+  );
+  assert.equal(readFileSync(out, "utf8"), first);
+  assert.doesNotMatch(readFileSync(out, "utf8"), new RegExp(secret));
 });

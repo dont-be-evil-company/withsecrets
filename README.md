@@ -258,7 +258,7 @@ ws test --env <environment>
 # Show version information
 ws version
 
-# Print names, types, and descriptions without fetching secrets
+# Resolve every environment and print its structural schema
 ws schema
 
 # Show resolved values with type metadata
@@ -439,8 +439,44 @@ env:
 Supported types are `string`, `bool`, `int`, `float`, `json-object`, `json-array`, `yaml`, `toml`, and `ini`.
 On a `secret-path` or `param-path` mapping, `type` applies to every expanded variable.
 
-`ws schema` prints the resolved names, types, and descriptions for every environment without contacting a provider.
-`ws show --output typed` includes the resolved string value plus that metadata.
+`ws schema` resolves every environment, including remote providers, and prints a structural schema.
+
+It does not print secret values.
+
+JSON objects and arrays are inferred recursively:
+nested properties, array elements, and unions are all part of the schema.
+
+An empty array is `unknown[]` because it has no element to inspect.
+An empty object is an object with no properties.
+
+Arrays that contain different object shapes stay as a union of those shapes.
+
+YAML is inferred with the YAML 1.2 core schema.
+
+TOML tables, arrays, strings, numbers, and booleans are inferred.
+TOML dates and times are `unknown` because the loader returns `Date` values.
+A TOML integer outside JavaScript's safe integer range fails generation, matching the loader.
+
+INI sections and `key[]` arrays follow the `ini` package:
+`true`, `false`, and `null` are boolean and null, and other unquoted values stay strings.
+
+Wildcard and path mappings expand to the variables that exist at generation time.
+Each one is typed on its own.
+
+A new provider secret does not appear until you generate again.
+
+The schema is a snapshot of the resolved structure,
+not a runtime check.
+
+`withsecrets generate` fails if any environment cannot be resolved or a value does not match its declared type.
+
+
+> [!CAUTION]
+> Variable names and object property names are included.
+> Those names can be sensitive.
+> Review the schema before committing or sharing it.
+
+`ws show --output typed` includes the resolved string value plus the variable's type and description.
 `dotenv`, `json`, and `shell` output stay plain strings.
 
 ### Node.js
@@ -456,8 +492,10 @@ console.log(ws.process.env.PORT);
 
 `load` writes the original strings onto `process.env` and returns deserialized values on `ws.process.env`.
 Run `withsecrets generate` beside your `ws.yaml` to write `withsecrets-env.d.ts`.
-That file adds the environment names, descriptions, and types to the editor.
-Include it in your TypeScript project.
+Generation resolves every configured environment, so provider credentials are required for remote secrets.
+The file adds environment names, descriptions, and the nested shape of each resolved value.
+Include it in your TypeScript project. Regenerate it when a secret is added or its structure changes.
+The names in that file can be sensitive even though the values are not.
 
 ### Environment variable interpolation
 

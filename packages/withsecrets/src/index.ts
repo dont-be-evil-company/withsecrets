@@ -67,5 +67,11 @@ function commandError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export { findConfigFile, generate, renderDeclarations } from "./generate.js";
-export type { GenerateOptions, SchemaVariable } from "./generate.js";
+export { findConfigFile, generate, parseSchemaDocument, renderDeclarations } from "./generate.js";
+export type {
+  GenerateOptions,
+  SchemaDocument,
+  SchemaEnvironment,
+  SchemaShape,
+  SchemaVariable,
+} from "./generate.js";

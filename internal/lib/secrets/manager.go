@@ -37,14 +37,25 @@ type SecretMutator interface {
 	DeleteSecret(secretName string, forceDelete bool) error
 }
 
-// SecretManagerFactory creates secret managers for different cloud providers
+// SecretManagerFactory creates secret managers for different cloud providers.
+// strict makes provider and missing-secret failures return an error instead of
+// a warning. Schema generation uses strict mode so it never emits a partial
+// document. The error text omits provider error bodies because those can echo
+// secret material. Debug logs in strict mode omit the raw provider error too.
 type SecretManagerFactory struct {
 	createManager func(ctx context.Context, provider, projectID, region string) (SecretManager, error)
+	strict        bool
 }
 
 // NewSecretManagerFactory creates a new secret manager factory
 func NewSecretManagerFactory() *SecretManagerFactory {
 	return &SecretManagerFactory{}
+}
+
+// NewStrictSecretManagerFactory resolves every configured secret or returns an
+// error. It is the resolver `ws schema` uses.
+func NewStrictSecretManagerFactory() *SecretManagerFactory {
+	return &SecretManagerFactory{strict: true}
 }
 
 // CreateSecretManager creates a secret manager for the specified provider.
@@ -256,6 +267,10 @@ func (f *SecretManagerFactory) GetSecretsForEnvironmentWithCache(ctx context.Con
 
 		secretManager, err := f.CreateSecretManager(ctx, key.provider, key.project, key.region)
 		if err != nil {
+			if f.strict {
+				logger.Debug("Failed to create secret manager", "provider", key.provider, "project", key.project, "region", key.region)
+				return nil, nil, nil, fmt.Errorf("failed to read secrets from provider %q", key.provider)
+			}
 			logger.Debug("Failed to create secret manager", "provider", key.provider, "project", key.project, "region", key.region, "error", err)
 			fmt.Printf("Warning: failed to create secret manager for %s: %v\n", key.provider, err)
 			continue
@@ -265,6 +280,10 @@ func (f *SecretManagerFactory) GetSecretsForEnvironmentWithCache(ctx context.Con
 		logger.Debug("Fetching secrets from provider", "provider", key.provider, "project", key.project, "region", key.region, "secret_ids", secretIDs)
 		secrets, err := secretManager.GetSecrets(key.project, secretIDs)
 		if err != nil {
+			if f.strict {
+				logger.Debug("Failed to get secrets from provider", "provider", key.provider, "project", key.project, "region", key.region)
+				return nil, nil, nil, fmt.Errorf("failed to read secrets from provider %q", key.provider)
+			}
 			logger.Debug("Failed to get secrets from provider", "provider", key.provider, "project", key.project, "region", key.region, "error", err)
 			fmt.Printf("Warning: failed to get secrets from %s project %s: %v\n", key.provider, key.project, err)
 			continue
@@ -281,6 +300,8 @@ func (f *SecretManagerFactory) GetSecretsForEnvironmentWithCache(ctx context.Con
 						sourceRefs[envItem.EnvironmentVariable] = envItem.SecretKey
 						declaringKeys[envItem.EnvironmentVariable] = envItem.EnvironmentVariable
 						logger.Debug("Mapped secret to environment variable", "env_var", envItem.EnvironmentVariable, "secret_key", envItem.SecretKey, "provider", key.provider, "project", key.project, "region", key.region)
+					} else if f.strict {
+						return nil, nil, nil, fmt.Errorf("failed to resolve secret %q for variable %q", envItem.SecretKey, envItem.EnvironmentVariable)
 					} else {
 						logger.Debug("Secret key not found in provider response", "env_var", envItem.EnvironmentVariable, "secret_key", envItem.SecretKey, "provider", key.provider, "project", key.project, "region", key.region)
 					}
@@ -292,6 +313,10 @@ func (f *SecretManagerFactory) GetSecretsForEnvironmentWithCache(ctx context.Con
 	for key, items := range fieldGroups {
 		secretManager, err := f.CreateSecretManager(ctx, key.provider, key.project, key.region)
 		if err != nil {
+			if f.strict {
+				logger.Debug("Failed to create secret manager", "provider", key.provider, "project", key.project, "region", key.region)
+				return nil, nil, nil, fmt.Errorf("failed to read secrets from provider %q", key.provider)
+			}
 			fmt.Printf("Warning: failed to create secret manager for %s: %v\n", key.provider, err)
 			continue
 		}
@@ -299,6 +324,9 @@ func (f *SecretManagerFactory) GetSecretsForEnvironmentWithCache(ctx context.Con
 
 		reader, ok := secretManager.(secretFieldReader)
 		if !ok {
+			if f.strict {
+				return nil, nil, nil, fmt.Errorf("provider %q does not support field selection", key.provider)
+			}
 			fmt.Printf("Warning: provider %s does not support field selection\n", key.provider)
 			continue
 		}
@@ -306,6 +334,10 @@ func (f *SecretManagerFactory) GetSecretsForEnvironmentWithCache(ctx context.Con
 		for _, envItem := range items {
 			secretValue, err := reader.GetSecretField(key.project, envItem.SecretKey, envItem.Field)
 			if err != nil {
+				if f.strict {
+					logger.Debug("Failed to get secret field", "provider", key.provider, "env_var", envItem.EnvironmentVariable, "secret_key", envItem.SecretKey, "field", envItem.Field)
+					return nil, nil, nil, fmt.Errorf("failed to resolve secret %q for variable %q", envItem.SecretKey, envItem.EnvironmentVariable)
+				}
 				fmt.Printf("Warning: failed to get field '%s' from secret '%s': %v\n", envItem.Field, envItem.SecretKey, err)
 				continue
 			}
@@ -320,6 +352,10 @@ func (f *SecretManagerFactory) GetSecretsForEnvironmentWithCache(ctx context.Con
 	for key, pathMappings := range pathGroups {
 		secretManager, err := f.CreateSecretManager(ctx, key.provider, key.project, key.region)
 		if err != nil {
+			if f.strict {
+				logger.Debug("Failed to create secret manager", "provider", key.provider, "project", key.project, "region", key.region)
+				return nil, nil, nil, fmt.Errorf("failed to read secrets from provider %q", key.provider)
+			}
 			fmt.Printf("Warning: failed to create secret manager for %s: %v\n", key.provider, err)
 			continue
 		}
@@ -332,6 +368,10 @@ func (f *SecretManagerFactory) GetSecretsForEnvironmentWithCache(ctx context.Con
 			for _, secretPath := range secretPaths {
 				secrets, err := secretManager.GetSecretsByPath(key.project, secretPath)
 				if err != nil {
+					if f.strict {
+						logger.Debug("Failed to get secrets from path", "provider", key.provider, "path", secretPath)
+						return nil, nil, nil, fmt.Errorf("failed to read secret path %q from provider %q", secretPath, key.provider)
+					}
 					fmt.Printf("Warning: failed to get secrets from path '%s': %v\n", secretPath, err)
 					captured.complete = false
 					continue
@@ -349,6 +389,10 @@ func (f *SecretManagerFactory) GetSecretsForEnvironmentWithCache(ctx context.Con
 	for key, paramNames := range paramGroups {
 		secretManager, err := f.CreateSecretManager(ctx, key.provider, key.project, key.region)
 		if err != nil {
+			if f.strict {
+				logger.Debug("Failed to create secret manager", "provider", key.provider, "project", key.project, "region", key.region)
+				return nil, nil, nil, fmt.Errorf("failed to read secrets from provider %q", key.provider)
+			}
 			fmt.Printf("Warning: failed to create secret manager for %s: %v\n", key.provider, err)
 			continue
 		}
@@ -356,12 +400,19 @@ func (f *SecretManagerFactory) GetSecretsForEnvironmentWithCache(ctx context.Con
 
 		paramStore, ok := secretManager.(ParameterStore)
 		if !ok {
+			if f.strict {
+				return nil, nil, nil, fmt.Errorf("provider %q does not support parameter mappings", key.provider)
+			}
 			fmt.Printf("Warning: provider %s does not support Parameter Store mappings\n", key.provider)
 			continue
 		}
 
 		params, err := paramStore.GetParameters(key.project, paramNames)
 		if err != nil {
+			if f.strict {
+				logger.Debug("Failed to get parameters", "provider", key.provider, "project", key.project, "region", key.region)
+				return nil, nil, nil, fmt.Errorf("failed to read parameters from provider %q", key.provider)
+			}
 			fmt.Printf("Warning: failed to get parameters from %s project %s: %v\n", key.provider, key.project, err)
 			continue
 		}
@@ -375,6 +426,8 @@ func (f *SecretManagerFactory) GetSecretsForEnvironmentWithCache(ctx context.Con
 						sourceRefs[envItem.EnvironmentVariable] = envItem.ParamKey
 						declaringKeys[envItem.EnvironmentVariable] = envItem.EnvironmentVariable
 						logger.Debug("Mapped parameter to environment variable", "env_var", envItem.EnvironmentVariable, "param_key", envItem.ParamKey, "provider", key.provider, "project", key.project, "region", key.region)
+					} else if f.strict {
+						return nil, nil, nil, fmt.Errorf("failed to resolve parameter %q for variable %q", envItem.ParamKey, envItem.EnvironmentVariable)
 					}
 				}
 			}
@@ -385,6 +438,10 @@ func (f *SecretManagerFactory) GetSecretsForEnvironmentWithCache(ctx context.Con
 	for key, pathMappings := range paramPathGroups {
 		secretManager, err := f.CreateSecretManager(ctx, key.provider, key.project, key.region)
 		if err != nil {
+			if f.strict {
+				logger.Debug("Failed to create secret manager", "provider", key.provider, "project", key.project, "region", key.region)
+				return nil, nil, nil, fmt.Errorf("failed to read secrets from provider %q", key.provider)
+			}
 			fmt.Printf("Warning: failed to create secret manager for %s: %v\n", key.provider, err)
 			continue
 		}
@@ -392,6 +449,9 @@ func (f *SecretManagerFactory) GetSecretsForEnvironmentWithCache(ctx context.Con
 
 		paramStore, ok := secretManager.(ParameterStore)
 		if !ok {
+			if f.strict {
+				return nil, nil, nil, fmt.Errorf("provider %q does not support parameter path mappings", key.provider)
+			}
 			fmt.Printf("Warning: provider %s does not support Parameter Store path mappings\n", key.provider)
 			continue
 		}
@@ -403,6 +463,10 @@ func (f *SecretManagerFactory) GetSecretsForEnvironmentWithCache(ctx context.Con
 			for _, paramPath := range paramPaths {
 				params, err := paramStore.GetParametersByPath(key.project, paramPath)
 				if err != nil {
+					if f.strict {
+						logger.Debug("Failed to get parameters from path", "provider", key.provider, "path", paramPath)
+						return nil, nil, nil, fmt.Errorf("failed to read parameter path %q from provider %q", paramPath, key.provider)
+					}
 					fmt.Printf("Warning: failed to get parameters from path '%s': %v\n", paramPath, err)
 					captured.complete = false
 					continue
