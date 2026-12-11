@@ -38,7 +38,7 @@
 							className="card-title">Running Applications with withsecrets</ClickableHeadline
 						>
 						<p class="mb-4">The basic syntax for using withsecrets is:</p>
-						<CodeBlock lang="bash" code={`ws run -- <your-application>`} />
+						<CodeBlock lang="bash" code="ws run -- <your-application>" />
 						<p class="mt-4">
 							This will fetch all secrets defined in your <code>ws.yaml</code> file and pass them as environment
 							variables to your application. By default, these secrets are merged with your current OS
@@ -55,7 +55,7 @@
 							className="card-title">Running Commands with withsecrets</ClickableHeadline
 						>
 						<p class="mb-4">The basic syntax for running a one-of command with withsecrets is:</p>
-						<CodeBlock lang="bash" code={`ws run --command "echo \$SOME_SECRET"`} />
+						<CodeBlock lang="bash" code="ws run --command &quot;echo $SOME_SECRET&quot;" />
 						<p class="mt-4">
 							This will fetch all secrets defined in your <code>ws.yaml</code> file and pass them as environment
 							variables to your command. By default, these secrets are merged with your current OS environment.
@@ -99,18 +99,38 @@ ws run --contain -- node dist/server.js`}
 					</div>
 				</div>
 
+				<div class="card bg-base-200 mb-6">
+					<div class="card-body">
+						<ClickableHeadline level={3} id="merging-parent-configs" className="card-title"
+							>Merging parent configs</ClickableHeadline
+						>
+						<p class="mb-4">
+							Commands that load a project config merge parent <code>ws.yaml</code> files up to the
+							filesystem root. The closest file wins. <code>--config-merge-upwards 0</code> keeps
+							only the closest file. A top-level <code>inherits</code> list can also name other
+							config files, including one in a subdirectory. See
+							<a class="link" href="/configuration#merging-config-files">Merging config files</a>.
+						</p>
+						<CodeBlock
+							lang="bash"
+							code={`ws run --config-merge-upwards 0 -- node dist/server.js
+eval "$(ws source)"`}
+						/>
+					</div>
+				</div>
+
 				<div class="grid md:grid-cols-2 gap-6">
 					<div class="card bg-base-200">
 						<div class="card-body">
 							<h3 class="card-title">Node.js Application</h3>
-							<CodeBlock lang="bash" code={`ws run -- node dist/server.js`} />
+							<CodeBlock lang="bash" code="ws run -- node dist/server.js" />
 						</div>
 					</div>
 
 					<div class="card bg-base-200">
 						<div class="card-body">
 							<h3 class="card-title">Python Application</h3>
-							<CodeBlock lang="bash" code={`ws run -- python app.py`} />
+							<CodeBlock lang="bash" code="ws run -- python app.py" />
 						</div>
 					</div>
 
@@ -119,7 +139,7 @@ ws run --contain -- node dist/server.js`}
 							<h3 class="card-title">Docker Container</h3>
 							<CodeBlock
 								lang="bash"
-								code={`docker run --env-file=<(ws show --output dotenv --env default) myapp`}
+								code="docker run --env-file=<(ws show --output dotenv --env default) myapp"
 							/>
 						</div>
 					</div>
@@ -127,7 +147,7 @@ ws run --contain -- node dist/server.js`}
 					<div class="card bg-base-200">
 						<div class="card-body">
 							<h3 class="card-title">Shell Script</h3>
-							<CodeBlock lang="bash" code={`ws run -- ./deploy.sh`} />
+							<CodeBlock lang="bash" code="ws run -- ./deploy.sh" />
 						</div>
 					</div>
 				</div>
@@ -178,11 +198,11 @@ ws test --config ./config/ws.yaml --env production`}
 						<p class="mb-4">
 							You can specify which environment configuration to use with the <code>--env</code> flag:
 						</p>
-						<CodeBlock lang="bash" code={`ws run --env development -- node app.js`} />
-						<CodeBlock lang="bash" code={`ws run --env staging -- python app.py`} />
+						<CodeBlock lang="bash" code="ws run --env development -- node app.js" />
+						<CodeBlock lang="bash" code="ws run --env staging -- python app.py" />
 						<CodeBlock
 							lang="bash"
-							code={`docker run --env-file=<(ws show --output dotenv --env production) myapp`}
+							code="docker run --env-file=<(ws show --output dotenv --env production) myapp"
 						/>
 					</div>
 				</div>
@@ -279,7 +299,7 @@ docker run --env-file=<(ws show --output dotenv) myapp`}
 								Use the <code>show</code> subcommand to display the resolved environment variables based
 								on your configuration without running a program:
 							</p>
-							<CodeBlock lang="bash" code={`ws show`} />
+							<CodeBlock lang="bash" code="ws show" />
 							<p class="mt-4">
 								This will print all environment variables as defined in your <code>ws.yaml</code> file.
 							</p>
@@ -287,13 +307,16 @@ docker run --env-file=<(ws show --output dotenv) myapp`}
 								You can also specify an environment to show its specific variables. Or just show a
 								specific variable by name, or a group of variables using a wildcard.
 							</p>
-							<CodeBlock lang="bash" code={`ws show --env prod "DATABASE_URL" "LOG_*"`} />
+							<CodeBlock
+								lang="bash"
+								code="ws show --env prod &quot;DATABASE_URL&quot; &quot;LOG_*&quot;"
+							/>
 							<p class="mt-4">
 								If you want to hide sensitive values when displaying, use the <code
 									>--sensitive</code
 								> flag.
 							</p>
-							<CodeBlock lang="bash" code={`ws show --sensitive --env prod "LOG_*"`} />
+							<CodeBlock lang="bash" code="ws show --sensitive --env prod &quot;LOG_*&quot;" />
 						</div>
 					</div>
 				</div>
@@ -311,7 +334,7 @@ docker run --env-file=<(ws show --output dotenv) myapp`}
 							<p class="mb-4">
 								withsecrets can update itself to the latest version using the following command:
 							</p>
-							<CodeBlock lang="bash" code={`ws update`} />
+							<CodeBlock lang="bash" code="ws update" />
 							<p class="mt-4">
 								This command checks for the latest version of withsecrets and replaces the current
 								binary with the updated one. It also creates a backup of the existing binary.
@@ -428,7 +451,7 @@ ws changelog 1.8.0`}
 								withsecrets can open a user template in your editor (uses <code>$VISUAL</code> or
 								<code>$EDITOR</code>).
 							</p>
-							<CodeBlock lang="bash" code={`ws create template my-template`} />
+							<CodeBlock lang="bash" code="ws create template my-template" />
 							<div class="alert alert-info mt-4">
 								<i class="fa-solid fa-info-circle mr-2"></i>
 								<span>
@@ -505,7 +528,7 @@ ws changelog 1.8.0`}
 							<p class="mb-4">
 								Enable debug mode to see detailed information about what withsecrets is doing:
 							</p>
-							<CodeBlock lang="bash" code={`ws run --debug -- node app.js`} />
+							<CodeBlock lang="bash" code="ws run --debug -- node app.js" />
 						</div>
 					</div>
 				</div>

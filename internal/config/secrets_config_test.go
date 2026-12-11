@@ -2,6 +2,7 @@ package config
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -1412,4 +1413,45 @@ default:
 	_, err := LoadSecretsConfig(path)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), `invalid type "date"`)
+}
+
+func TestTopLevelFileInheritsParse(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "ws.yaml")
+	content := `
+inherits:
+  - ../ws.yaml
+  - ./services/api/ws.yaml
+default:
+  provider: local
+  inherits: base
+  env:
+    FROM_HERE:
+      value: here
+base:
+  provider: local
+  env:
+    FROM_BASE:
+      value: base
+`
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+	cfg, err := LoadSecretsConfig(path)
+	require.NoError(t, err)
+	require.Equal(t, []string{"../ws.yaml", "./services/api/ws.yaml"}, cfg.FileInherits)
+	require.NotContains(t, cfg.Environments, "inherits")
+	require.Equal(t, "base", cfg.Environments["default"].Env["FROM_BASE"].Value)
+	require.Equal(t, "here", cfg.Environments["default"].Env["FROM_HERE"].Value)
+
+	only := filepath.Join(dir, "only.yaml")
+	require.NoError(t, os.WriteFile(only, []byte("inherits: ./other.yaml\n"), 0o644))
+	cfg, err = LoadSecretsConfig(only)
+	require.NoError(t, err)
+	require.Equal(t, []string{"./other.yaml"}, cfg.FileInherits)
+	require.Empty(t, cfg.Environments)
+
+	bad := filepath.Join(dir, "bad.yaml")
+	require.NoError(t, os.WriteFile(bad, []byte("inherits:\n  provider: local\n"), 0o644))
+	_, err = LoadSecretsConfig(bad)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "top-level inherits must be a file path or a list of file paths")
 }

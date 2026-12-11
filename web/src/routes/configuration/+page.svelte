@@ -36,7 +36,7 @@
 						<p class="mb-4">
 							Start by creating a configuration file using the <code>ws init</code> command:
 						</p>
-						<CodeBlock lang="bash" code={`ws init`} />
+						<CodeBlock lang="bash" code="ws init" />
 						<p class="mt-4">
 							This will generate a default <code>ws.yaml</code> file that you can customize for your needs.
 						</p>
@@ -63,7 +63,7 @@
 							You can also create a configuration file by importing existing environment variables
 							from a <code>.env</code> file using the following command:
 						</p>
-						<CodeBlock lang="bash" code={`ws convert --from dotenv --infile .env`} />
+						<CodeBlock lang="bash" code="ws convert --from dotenv --infile .env" />
 						<p class="mt-4">
 							See <code>ws convert --help</code> for more options on importing from different formats.
 						</p>
@@ -87,7 +87,7 @@
 						</p>
 						<CodeBlock
 							lang="bash"
-							code={`ws convert --from ksvc --infile service.yaml --env production`}
+							code="ws convert --from ksvc --infile service.yaml --env production"
 						/>
 						<ClickableHeadline
 							level={4}
@@ -176,8 +176,10 @@
 					<div class="card-body">
 						<h3 class="card-title">Basic Structure</h3>
 						<p class="mb-4">
-							The <code>ws.yaml</code> file is organized into environment sections, each with its own
-							provider and env:
+							The <code>ws.yaml</code> file is organized into environment sections, each with its
+							own provider and env. A top-level <code>inherits</code> list can sit beside those
+							sections and pull in other config files. See
+							<a class="link" href="#merging-config-files">Merging config files</a>.
 						</p>
 						<CodeBlock
 							lang="yaml"
@@ -258,6 +260,136 @@ production:
 								The <code>env</code> array defines how secrets are mapped to environment variables.
 							</p>
 						</div>
+					</div>
+				</div>
+			</section>
+
+			<section>
+				<ClickableHeadline level={2} id="merging-config-files" className="text-3xl font-bold mb-6"
+					>Merging config files</ClickableHeadline
+				>
+
+				<div class="card bg-base-200 mb-6">
+					<div class="card-body">
+						<ClickableHeadline level={3} id="config-merge-upwards" className="card-title"
+							>Parent directories</ClickableHeadline
+						>
+						<p class="mb-4">
+							<code>run</code>, <code>show</code>, <code>source</code>, <code>unsource</code>,
+							<code>test</code>, <code>schema</code>, <code>gui</code>, and <code>tui</code> merge
+							every <code>ws.yaml</code> from the working directory up to the filesystem root. The
+							closest file wins each variable. <code>--config-merge-upwards</code> accepts
+							<code>infinity</code> (the default) or a non-negative integer. Passing the flag with
+							no value means infinity. <code>0</code> keeps only the closest file. <code>2</code>
+							keeps the start directory plus two parents, and directories without a config still count.
+							An explicit <code>--config</code> file is the closest file, and the walk continues from
+							its directory.
+						</p>
+						<CodeBlock
+							lang="bash"
+							code={`# Merge through the filesystem root
+ws show
+
+# Use only the closest ws.yaml
+ws show --config-merge-upwards 0
+
+# The flag with no value means infinity
+ws source --config-merge-upwards`}
+						/>
+					</div>
+				</div>
+
+				<div class="card bg-base-200 mb-6">
+					<div class="card-body">
+						<ClickableHeadline level={3} id="top-level-inherits" className="card-title"
+							>Inheriting other files</ClickableHeadline
+						>
+						<p class="mb-4">
+							A top-level <code>inherits</code> entry names other config files. A path is relative
+							to the file that lists it, or absolute. A single path or a list both work. Those files
+							are merged before the file that inherits them, and the closest definition wins. Only
+							the listed path is opened, so a parent can pull in a file in a subdirectory.
+							<code>--config-merge-upwards 0</code> still follows the closest file's own list. A cycle
+							or a missing file is an error that names the file which referenced it.
+						</p>
+						<p class="mb-4"><code>repo/ws.yaml</code> pulls in a service file:</p>
+						<CodeBlock
+							lang="yaml"
+							meta="path=repo/ws.yaml"
+							code={`inherits:
+  - ./services/api/ws.yaml
+default:
+  provider: local
+  env:
+    FROM_ROOT:
+      value: root
+    SHARED:
+      value: root`}
+						/>
+						<p class="mt-4 mb-4"><code>repo/services/api/ws.yaml</code>:</p>
+						<CodeBlock
+							lang="yaml"
+							meta="path=repo/services/api/ws.yaml"
+							code={`default:
+  provider: local
+  env:
+    FROM_API:
+      value: api
+    SHARED:
+      value: api`}
+						/>
+						<p class="mt-4 mb-4">
+							<code>repo/app/ws.yaml</code> is the closest file when you work in <code>app</code>:
+						</p>
+						<CodeBlock
+							lang="yaml"
+							meta="path=repo/app/ws.yaml"
+							code={`default:
+  provider: local
+  env:
+    FROM_APP:
+      value: app
+    SHARED:
+      value: app`}
+						/>
+						<p class="mt-4">
+							From <code>repo/app</code>, <code>FROM_API</code> is <code>api</code>,
+							<code>FROM_ROOT</code> is <code>root</code>, and <code>SHARED</code> and
+							<code>FROM_APP</code> come from <code>app/ws.yaml</code>.
+						</p>
+					</div>
+				</div>
+
+				<div class="card bg-base-200 mb-6">
+					<div class="card-body">
+						<ClickableHeadline level={3} id="environment-inherits" className="card-title"
+							>Inheriting environments in the same file</ClickableHeadline
+						>
+						<p class="mb-4">
+							<code>inherits</code> inside an environment names other environments in that same
+							file. Their variables are applied first, then this environment's <code>env</code> overrides
+							them. A single name or a list both work.
+						</p>
+						<CodeBlock
+							lang="yaml"
+							meta="path=ws.yaml"
+							code={`default:
+  provider: local
+  env:
+    SHARED:
+      value: base
+    FROM_DEFAULT:
+      value: default
+
+staging:
+  provider: local
+  inherits: default
+  env:
+    SHARED:
+      value: staging
+    ONLY_STAGING:
+      value: staging`}
+						/>
 					</div>
 				</div>
 			</section>

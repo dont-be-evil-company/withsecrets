@@ -85,3 +85,66 @@ default:
 	_, err = ResolveMergedEnvironment(ctx, factory, closestOnly, "staging")
 	require.Error(t, err)
 }
+
+func TestResolveMergedEnvironmentFileInherits(t *testing.T) {
+	root := t.TempDir()
+	services := filepath.Join(root, "services", "api")
+	app := filepath.Join(root, "app")
+	require.NoError(t, os.MkdirAll(services, 0o755))
+	require.NoError(t, os.MkdirAll(app, 0o755))
+
+	down := filepath.Join(services, "ws.yaml")
+	parent := filepath.Join(root, "ws.yaml")
+	child := filepath.Join(app, "ws.yaml")
+	require.NoError(t, os.WriteFile(down, []byte(`
+base:
+  provider: local
+  env:
+    FROM_BASE:
+      value: base
+default:
+  provider: local
+  inherits: base
+  env:
+    FROM_API:
+      value: api
+    SHARED:
+      value: api
+`), 0o644))
+	require.NoError(t, os.WriteFile(parent, []byte(`
+inherits:
+  - ./services/api/ws.yaml
+default:
+  provider: local
+  env:
+    FROM_ROOT:
+      value: root
+    FROM_API:
+      value: root-api
+`), 0o644))
+	require.NoError(t, os.WriteFile(child, []byte(`
+default:
+  provider: local
+  env:
+    FROM_APP:
+      value: app
+    SHARED:
+      value: child
+`), 0o644))
+
+	files, err := config.ExpandInheritedConfigs([]string{parent, child})
+	require.NoError(t, err)
+	require.Equal(t, []string{down, parent, child}, files)
+
+	merged, err := ResolveMergedEnvironment(context.Background(), NewSecretManagerFactory(), files, "default")
+	require.NoError(t, err)
+	require.Equal(t, "base", merged.Vars["FROM_BASE"].Value)
+	require.Equal(t, down, merged.Vars["FROM_BASE"].SourceFile)
+	require.Equal(t, "root-api", merged.Vars["FROM_API"].Value)
+	require.Equal(t, parent, merged.Vars["FROM_API"].SourceFile)
+	require.Equal(t, "root", merged.Vars["FROM_ROOT"].Value)
+	require.Equal(t, "child", merged.Vars["SHARED"].Value)
+	require.Equal(t, child, merged.Vars["SHARED"].SourceFile)
+	require.Equal(t, "app", merged.Vars["FROM_APP"].Value)
+	require.True(t, merged.DefinedInClosest)
+}

@@ -159,6 +159,87 @@ void test("load and generate merge parent configs with the child winning", () =>
   }
 });
 
+void test("load and generate include a file inherited by a parent config", () => {
+  const root = mkdtempSync(path.join(tmpdir(), "ws-file-inherit-"));
+  const child = path.join(root, "app");
+  const services = path.join(root, "services");
+  mkdirSync(child);
+  mkdirSync(services);
+  writeFileSync(
+    path.join(services, "ws.yaml"),
+    `default:
+  provider: local
+  env:
+    WS_INHERIT_DOWN:
+      value: "9"
+      type: int
+    WS_INHERIT_ONLY:
+      value: from-down
+    WS_INHERIT_SHARED:
+      value: "1"
+      type: int
+`,
+  );
+  writeFileSync(
+    path.join(root, "ws.yaml"),
+    `inherits:
+  - ./services/ws.yaml
+default:
+  provider: local
+  env:
+    WS_INHERIT_DOWN:
+      value: "1"
+      type: int
+    WS_INHERIT_SHARED:
+      value: "1"
+      type: int
+`,
+  );
+  writeFileSync(
+    path.join(child, "ws.yaml"),
+    `default:
+  provider: local
+  env:
+    WS_INHERIT_SHARED:
+      value: "2"
+      type: int
+    WS_INHERIT_CHILD:
+      value: child
+`,
+  );
+
+  const keys = ["WS_INHERIT_DOWN", "WS_INHERIT_ONLY", "WS_INHERIT_SHARED", "WS_INHERIT_CHILD"] as const;
+  const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  const savedCwd = process.cwd();
+  process.chdir(child);
+  try {
+    const ws = withsecrets.load();
+    assert.equal(ws.process.env.WS_INHERIT_DOWN, 1);
+    assert.equal(ws.process.env.WS_INHERIT_ONLY, "from-down");
+    assert.equal(ws.process.env.WS_INHERIT_SHARED, 2);
+    assert.equal(ws.process.env.WS_INHERIT_CHILD, "child");
+
+    const merged = readFileSync(generate({ cwd: child }), "utf8");
+    assert.match(merged, /WS_INHERIT_DOWN: number;/);
+    assert.match(merged, /WS_INHERIT_ONLY: string;/);
+    assert.match(merged, /WS_INHERIT_SHARED: number;/);
+    assert.match(merged, /WS_INHERIT_CHILD: string;/);
+
+    const closest = readFileSync(generate({ cwd: child, configMergeUpwards: 0 }), "utf8");
+    assert.doesNotMatch(closest, /WS_INHERIT_DOWN/);
+    assert.doesNotMatch(closest, /WS_INHERIT_ONLY/);
+    assert.match(closest, /WS_INHERIT_SHARED: number;/);
+    assert.match(closest, /WS_INHERIT_CHILD: string;/);
+  } finally {
+    process.chdir(savedCwd);
+    for (const key of keys) {
+      const value = saved[key];
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
 void test("generate writes declarations from ws schema", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "ws-generate-"));
   writeFileSync(

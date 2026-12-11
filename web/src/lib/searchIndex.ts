@@ -26,10 +26,18 @@ export const SEARCH_EXTRAS: Record<string, Pick<SearchEntry, 'keywords'> & { exc
 		]
 	},
 	'/usage': {
-		keywords: ['contain', 'ci', 'cd']
+		keywords: ['contain', 'ci', 'cd', 'config-merge-upwards', 'inherits', 'source']
 	},
 	'/configuration': {
-		keywords: ['ws.yaml', 'param-key', 'param-path', 'secret-key', 'secret-path']
+		keywords: [
+			'ws.yaml',
+			'param-key',
+			'param-path',
+			'secret-key',
+			'secret-path',
+			'inherits',
+			'config-merge-upwards'
+		]
 	}
 };
 

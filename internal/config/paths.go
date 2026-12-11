@@ -103,6 +103,94 @@ func FindConfigFiles(start string, limit MergeUpwards) ([]string, error) {
 	return nearestFirst, nil
 }
 
+// ExpandInheritedConfigs inserts each file's top-level inherits before that file.
+// files are farthest-first absolute or relative config paths. The result is
+// farthest-first, and a repeated path keeps its closest occurrence.
+// Inherited files are not walked upward. Relative paths are resolved from the
+// file that lists them. A cycle or a missing file names that file.
+func ExpandInheritedConfigs(files []string) ([]string, error) {
+	out := make([]string, 0, len(files))
+	for _, file := range files {
+		abs, err := filepath.Abs(file)
+		if err != nil {
+			return nil, err
+		}
+		expanded, err := expandInheritedConfig(filepath.Clean(abs), nil)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, expanded...)
+	}
+	return dedupeInheritPaths(out), nil
+}
+
+func expandInheritedConfig(path string, stack []string) ([]string, error) {
+	for _, seen := range stack {
+		if seen == path {
+			return nil, fmt.Errorf("%s: inherits cycle through %s", stack[len(stack)-1], path)
+		}
+	}
+	listed, err := readFileInherits(path)
+	if err != nil {
+		return nil, err
+	}
+	next := make([]string, len(stack)+1)
+	copy(next, stack)
+	next[len(stack)] = path
+	out := make([]string, 0, len(listed)+1)
+	for _, raw := range listed {
+		abs, err := resolveInheritPath(path, raw)
+		if err != nil {
+			return nil, err
+		}
+		expanded, err := expandInheritedConfig(abs, next)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, expanded...)
+	}
+	out = append(out, path)
+	return out, nil
+}
+
+func resolveInheritPath(fromFile, raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", fmt.Errorf("%s: inherits an empty path", fromFile)
+	}
+	target := raw
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(filepath.Dir(fromFile), target)
+	}
+	abs, err := filepath.Abs(target)
+	if err != nil {
+		return "", fmt.Errorf("%s: inherits %q: %w", fromFile, raw, err)
+	}
+	abs = filepath.Clean(abs)
+	info, err := os.Stat(abs)
+	if err != nil {
+		return "", fmt.Errorf("%s: inherits %q: %w", fromFile, raw, err)
+	}
+	if info.IsDir() {
+		return "", fmt.Errorf("%s: inherits %q: is a directory", fromFile, raw)
+	}
+	return abs, nil
+}
+
+func dedupeInheritPaths(paths []string) []string {
+	last := make(map[string]int, len(paths))
+	for i, path := range paths {
+		last[path] = i
+	}
+	out := make([]string, 0, len(last))
+	for i, path := range paths {
+		if last[path] == i {
+			out = append(out, path)
+		}
+	}
+	return out
+}
+
 func resolveConfigStart(start string) (dir string, explicit string, err error) {
 	if strings.TrimSpace(start) == "" {
 		cwd, err := os.Getwd()

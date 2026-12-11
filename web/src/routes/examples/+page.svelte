@@ -40,7 +40,7 @@
 							<p class="mb-4">
 								Run a Node.js Express application with database credentials and API keys:
 							</p>
-							<CodeBlock lang="bash" code={`ws run --env production -- node app.js`} />
+							<CodeBlock lang="bash" code="ws run --env production -- node app.js" />
 
 							<ClickableHeadline
 								level={4}
@@ -100,7 +100,7 @@ app.listen(3000, () => {
 							<p class="mb-4">
 								Run a Python Flask application with environment-specific configurations:
 							</p>
-							<CodeBlock lang="bash" code={`ws run --env development -- python app.py`} />
+							<CodeBlock lang="bash" code="ws run --env development -- python app.py" />
 
 							<ClickableHeadline
 								level={4}
@@ -211,7 +211,7 @@ development:
 								>External API Integration</ClickableHeadline
 							>
 							<p class="mb-4">Connect to external APIs with secure keys:</p>
-							<CodeBlock lang="bash" code={`ws run --env staging -- python api_client.py`} />
+							<CodeBlock lang="bash" code="ws run --env staging -- python api_client.py" />
 
 							<ClickableHeadline
 								level={4}
@@ -607,6 +607,66 @@ development:
 				>
 
 				<div class="space-y-6">
+					<div class="card bg-base-200">
+						<div class="card-body">
+							<ClickableHeadline
+								level={3}
+								id="merge-parent-and-service-configs"
+								className="card-title">Merge a parent config and a service config</ClickableHeadline
+							>
+							<p class="mb-4">
+								Share values from the repository root, pull a service file in with top-level
+								<code>inherits</code>, and let the closest <code>ws.yaml</code> override both.
+							</p>
+							<p class="mb-4"><code>repo/ws.yaml</code>:</p>
+							<CodeBlock
+								lang="yaml"
+								meta="path=repo/ws.yaml"
+								code={`inherits:
+  - ./services/api/ws.yaml
+default:
+  provider: local
+  env:
+    SERVICE_NAME:
+      value: api
+    LOG_LEVEL:
+      value: info`}
+							/>
+							<p class="mt-4 mb-4"><code>repo/services/api/ws.yaml</code>:</p>
+							<CodeBlock
+								lang="yaml"
+								meta="path=repo/services/api/ws.yaml"
+								code={`default:
+  provider: local
+  env:
+    PORT:
+      value: "8080"
+      type: int
+    LOG_LEVEL:
+      value: debug`}
+							/>
+							<p class="mt-4 mb-4"><code>repo/app/ws.yaml</code>:</p>
+							<CodeBlock
+								lang="yaml"
+								meta="path=repo/app/ws.yaml"
+								code={`default:
+  provider: local
+  env:
+    PORT:
+      value: "3000"
+      type: int`}
+							/>
+							<p class="mt-4">
+								From <code>repo/app</code>, <code>ws show</code> resolves
+								<code>SERVICE_NAME=api</code>,
+								<code>LOG_LEVEL=info</code>, and <code>PORT=3000</code>. The app file wins
+								<code>PORT</code>, and the root file wins <code>LOG_LEVEL</code> over the service
+								file. <code>ws show --config-merge-upwards 0</code> keeps <code>PORT</code> from the app
+								file.
+							</p>
+						</div>
+					</div>
+
 					<div class="card bg-base-200">
 						<div class="card-body">
 							<ClickableHeadline

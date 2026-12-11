@@ -297,6 +297,19 @@ ws --help
 
 `run`, `show`, `test`, `schema`, `source`, `unsource`, `gui`, and `tui` merge every `ws.yaml` from the working directory up to the filesystem root. The closest file wins each variable. `--config-merge-upwards` accepts `infinity` (the default) or a non-negative integer. Passing the flag with no value means infinity. `0` keeps only the closest file. `2` keeps the start directory plus two parents, and directories without a config still count. An explicit `--config` file is the closest file, and the walk continues from its directory.
 
+A top-level `inherits` entry names other config files. A path is relative to the file that lists it, or absolute. A single path or a list both work. Those files are merged before the file that inherits them, with the same closest-wins rules, and they are not walked upward. A parent can inherit a file in a subdirectory. `--config-merge-upwards 0` still follows the closest file's own list. `inherits` inside an environment still names other environments in that same file.
+
+```yaml
+inherits:
+  - ../ws.yaml
+  - ./services/api/ws.yaml
+default:
+  provider: local
+  env:
+    FROM_HERE:
+      value: here
+```
+
 **Run Command Flags:**
 
 - `--env, -e`: Specify environment (default: "default")

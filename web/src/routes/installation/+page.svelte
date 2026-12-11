@@ -60,25 +60,25 @@
 					<div class="card bg-base-200 {installUsing === 'curl-zsh' ? '' : 'hidden'}">
 						<div class="card-body">
 							<h3 class="card-title">curl & zsh (Linux/macOS)</h3>
-							<CodeBlock lang="bash" code={`curl -sSL https://withsecrets.com/install.sh | zsh`} />
+							<CodeBlock lang="bash" code="curl -sSL https://withsecrets.com/install.sh | zsh" />
 						</div>
 					</div>
 					<div class="card bg-base-200 {installUsing === 'curl-bash' ? '' : 'hidden'}">
 						<div class="card-body">
 							<h3 class="card-title">curl & bash (Linux/macOS)</h3>
-							<CodeBlock lang="bash" code={`curl -sSL https://withsecrets.com/install.sh | bash`} />
+							<CodeBlock lang="bash" code="curl -sSL https://withsecrets.com/install.sh | bash" />
 						</div>
 					</div>
 					<div class="card bg-base-200 {installUsing === 'wget-zsh' ? '' : 'hidden'}">
 						<div class="card-body">
 							<h3 class="card-title">wget & zsh (Linux/macOS)</h3>
-							<CodeBlock lang="bash" code={`wget -qO- https://withsecrets.com/install.sh | zsh`} />
+							<CodeBlock lang="bash" code="wget -qO- https://withsecrets.com/install.sh | zsh" />
 						</div>
 					</div>
 					<div class="card bg-base-200 {installUsing === 'wget-bash' ? '' : 'hidden'}">
 						<div class="card-body">
 							<h3 class="card-title">wget & bash (Linux/macOS)</h3>
-							<CodeBlock lang="bash" code={`wget -qO- https://withsecrets.com/install.sh | bash`} />
+							<CodeBlock lang="bash" code="wget -qO- https://withsecrets.com/install.sh | bash" />
 						</div>
 					</div>
 					<div class="card bg-base-200 {installUsing === 'arch-aur' ? '' : 'hidden'}">
@@ -90,7 +90,7 @@
 									class="link link-primary">withsecrets-bin</a
 								>.
 							</p>
-							<CodeBlock lang="bash" code={`paru -S withsecrets-bin`} />
+							<CodeBlock lang="bash" code="paru -S withsecrets-bin" />
 						</div>
 					</div>
 					<div class="card bg-base-200 {installUsing === 'arch-pkgbuild' ? '' : 'hidden'}">
@@ -128,7 +128,7 @@ makepkg -si`}
 							<h3 class="card-title">PowerShell (Windows)</h3>
 							<CodeBlock
 								lang="powershell"
-								code={`iwr https://withsecrets.com/install.ps1 -useb | iex`}
+								code="iwr https://withsecrets.com/install.ps1 -useb | iex"
 							/>
 						</div>
 					</div>
@@ -193,7 +193,7 @@ makepkg -si`}
 			<div class="card bg-base-200">
 				<div class="card-body">
 					<p class="mb-4">After installation, verify that withsecrets is working correctly:</p>
-					<CodeBlock lang="bash" code={`ws --version`} />
+					<CodeBlock lang="bash" code="ws --version" />
 					<p class="mt-4 text-sm text-base-content/70">
 						You should see the current version of withsecrets displayed.
 					</p>

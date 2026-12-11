@@ -39,11 +39,42 @@ func applyBareMergeUpwards(cmd *cobra.Command, args []string) []string {
 	if flag == nil || !flag.Changed || !mergeUpwardsFlagIsBare(os.Args) {
 		return args
 	}
-	if len(args) == 0 || !mergeUpwardsToken(args[0]) {
+	token, ok := mergeUpwardsFollowingToken(os.Args)
+	if !ok {
 		return args
 	}
-	configMergeUpwards = args[0]
-	return args[1:]
+	configMergeUpwards = token
+	for i, arg := range args {
+		if arg == token {
+			return append(append([]string{}, args[:i]...), args[i+1:]...)
+		}
+	}
+	return args
+}
+
+// mergeUpwardsFollowingToken is the argument immediately after a bare
+// --config-merge-upwards when that argument is a limit. Other flags can leave
+// their own values in front of it, so the limit is not always args[0].
+func mergeUpwardsFollowingToken(argv []string) (string, bool) {
+	found := false
+	token := ""
+	for i, arg := range argv {
+		if arg == "--" {
+			break
+		}
+		if arg != "--config-merge-upwards" || i+1 >= len(argv) {
+			continue
+		}
+		next := argv[i+1]
+		if next == "--" || strings.HasPrefix(next, "-") || !mergeUpwardsToken(next) {
+			found = false
+			token = ""
+			continue
+		}
+		token = next
+		found = true
+	}
+	return token, found
 }
 
 func mergeUpwardsFlagIsBare(argv []string) bool {
@@ -75,6 +106,10 @@ func projectFiles(configPath string) ([]string, error) {
 	files, err := config.FindConfigFiles(configPath, limit)
 	if err != nil {
 		return nil, fmt.Errorf("failed to find configuration file: %w", err)
+	}
+	files, err = config.ExpandInheritedConfigs(files)
+	if err != nil {
+		return nil, err
 	}
 	return files, nil
 }

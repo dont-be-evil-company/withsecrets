@@ -24,7 +24,8 @@ so other libraries and child processes still see them.
 writes `withsecrets-env.d.ts` next to the config.
 
 It merges parent configs up to the filesystem root. The closest file wins each
-variable. `--config-merge-upwards` with no value means infinity. `--config-merge-upwards 0` keeps only the closest file. `load` uses
+variable. A top-level `inherits` list in `ws.yaml` names other config files to
+merge first, including a file in a subdirectory. `--config-merge-upwards` with no value means infinity. `--config-merge-upwards 0` keeps only the closest file and still follows that file's own `inherits` list. `load` uses
 the same default, and accepts `{ configMergeUpwards }` when the two should match
 a smaller walk.
 

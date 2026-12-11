@@ -18,18 +18,16 @@ for (let i = 0; i < args.length; i++) {
   } else if (arg === "--out") {
     out = args[++i];
     if (!out) usage();
-  } else if (arg === "--config-merge-upwards" || arg.startsWith("--config-merge-upwards=")) {
-    if (arg.startsWith("--config-merge-upwards=")) {
-      configMergeUpwards = arg.slice("--config-merge-upwards=".length) || "infinity";
+  } else if (arg === "--config-merge-upwards") {
+    const next = args[i + 1];
+    if (next === undefined || next.startsWith("-")) {
+      configMergeUpwards = "infinity";
     } else {
-      const next = args[i + 1];
-      if (next === undefined || next.startsWith("-")) {
-        configMergeUpwards = "infinity";
-      } else {
-        configMergeUpwards = next;
-        i++;
-      }
+      configMergeUpwards = next;
+      i++;
     }
+  } else if (arg?.startsWith("--config-merge-upwards=")) {
+    configMergeUpwards = arg.slice("--config-merge-upwards=".length) || "infinity";
   } else if (arg === "--help" || arg === "-h") {
     console.log("usage: withsecrets generate [--config file] [--out file] [--config-merge-upwards [n|infinity]]");
     process.exit(0);

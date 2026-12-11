@@ -165,6 +165,45 @@ func runParsed(t *testing.T, cmd *cobra.Command, argv []string, run func(*cobra.
 	})
 }
 
+func TestProjectFilesFollowsFileInherits(t *testing.T) {
+	root := t.TempDir()
+	app := filepath.Join(root, "app")
+	services := filepath.Join(root, "services")
+	require.NoError(t, os.MkdirAll(app, 0o755))
+	require.NoError(t, os.MkdirAll(services, 0o755))
+	down := filepath.Join(services, "ws.yaml")
+	parent := filepath.Join(root, "ws.yaml")
+	child := filepath.Join(app, "ws.yaml")
+	extra := filepath.Join(root, "extra.yaml")
+	require.NoError(t, os.WriteFile(down, []byte("default:\n  provider: local\n  env:\n    FROM_DOWN:\n      value: down\n"), 0o644))
+	require.NoError(t, os.WriteFile(extra, []byte("default:\n  provider: local\n  env:\n    FROM_EXTRA:\n      value: extra\n"), 0o644))
+	require.NoError(t, os.WriteFile(parent, []byte("inherits:\n  - ./services/ws.yaml\ndefault:\n  provider: local\n  env:\n    FROM_PARENT:\n      value: parent\n"), 0o644))
+	require.NoError(t, os.WriteFile(child, []byte("default:\n  provider: local\n  env:\n    FROM_CHILD:\n      value: child\n"), 0o644))
+
+	t.Cleanup(func() { configMergeUpwards = "infinity" })
+	configMergeUpwards = "0"
+	files, err := projectFiles(child)
+	require.NoError(t, err)
+	require.Equal(t, []string{child}, files)
+
+	require.NoError(t, os.WriteFile(child, []byte("inherits:\n  - ../extra.yaml\ndefault:\n  provider: local\n  env:\n    FROM_CHILD:\n      value: child\n"), 0o644))
+	files, err = projectFiles(child)
+	require.NoError(t, err)
+	require.Equal(t, []string{extra, child}, files)
+
+	configMergeUpwards = "infinity"
+	files, err = projectFiles(child)
+	require.NoError(t, err)
+	require.Equal(t, child, files[len(files)-1])
+	at := map[string]int{}
+	for i, file := range files {
+		at[file] = i
+	}
+	require.Less(t, at[down], at[parent])
+	require.Less(t, at[parent], at[extra])
+	require.Less(t, at[extra], at[child])
+}
+
 func captureStdout(t *testing.T, fn func() error) string {
 	t.Helper()
 	original := os.Stdout

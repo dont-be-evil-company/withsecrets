@@ -11,9 +11,46 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// SecretsConfig represents the structure of a ws.yaml file
+// SecretsConfig represents the structure of a ws.yaml file.
+// FileInherits lists other config files merged before this file.
+// Environments are every other top-level key.
 type SecretsConfig struct {
+	FileInherits []string
 	Environments map[string]Environment `yaml:",inline"`
+}
+
+// UnmarshalYAML splits a top-level inherits path list from environment blocks.
+// inherits may be a file path or a list of file paths. A mapping is not an environment.
+func (c *SecretsConfig) UnmarshalYAML(value *yaml.Node) error {
+	node := value
+	if node != nil && node.Kind == yaml.DocumentNode && len(node.Content) > 0 {
+		node = node.Content[0]
+	}
+	if node == nil || node.Kind != yaml.MappingNode {
+		return fmt.Errorf("expected top-level mapping")
+	}
+	*c = SecretsConfig{}
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		key := node.Content[i].Value
+		val := node.Content[i+1]
+		if key == "inherits" {
+			list, err := decodeFileInherits(val)
+			if err != nil {
+				return err
+			}
+			c.FileInherits = list
+			continue
+		}
+		var env Environment
+		if err := val.Decode(&env); err != nil {
+			return fmt.Errorf("environment %q: %w", key, err)
+		}
+		if c.Environments == nil {
+			c.Environments = make(map[string]Environment)
+		}
+		c.Environments[key] = env
+	}
+	return nil
 }
 
 // Environment represents a single environment configuration
@@ -642,9 +679,87 @@ func getEnvironmentNames(environments map[string]Environment) []string {
 	return names
 }
 
+// decodeFileInherits accepts a path or a list of paths.
+func decodeFileInherits(node *yaml.Node) ([]string, error) {
+	if node == nil {
+		return nil, nil
+	}
+	if node.Kind == yaml.AliasNode {
+		node = node.Alias
+	}
+	if node == nil {
+		return nil, nil
+	}
+	switch node.Kind {
+	case yaml.ScalarNode:
+		if node.Tag == "!!null" || strings.TrimSpace(node.Value) == "" {
+			return nil, nil
+		}
+		if node.Tag != "" && node.Tag != "!!str" {
+			return nil, fmt.Errorf("top-level inherits must be a file path or a list of file paths")
+		}
+		return []string{node.Value}, nil
+	case yaml.SequenceNode:
+		list := make([]string, 0, len(node.Content))
+		for _, item := range node.Content {
+			if item != nil && item.Kind == yaml.AliasNode {
+				item = item.Alias
+			}
+			if item == nil || item.Kind != yaml.ScalarNode || (item.Tag != "" && item.Tag != "!!str" && item.Tag != "!!null") {
+				return nil, fmt.Errorf("top-level inherits must be a file path or a list of file paths")
+			}
+			if item.Tag == "!!null" || strings.TrimSpace(item.Value) == "" {
+				continue
+			}
+			list = append(list, item.Value)
+		}
+		return list, nil
+	default:
+		return nil, fmt.Errorf("top-level inherits must be a file path or a list of file paths")
+	}
+}
+
+// readFileInherits returns the top-level inherits paths from a config file.
+// Other keys are ignored. A missing inherits key is an empty list.
+func readFileInherits(path string) ([]string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return nil, fmt.Errorf("failed to parse configuration file %s: %w", path, err)
+	}
+	root := &doc
+	if root.Kind == yaml.DocumentNode {
+		if len(root.Content) == 0 {
+			return nil, nil
+		}
+		root = root.Content[0]
+	}
+	if root.Kind != yaml.MappingNode {
+		return nil, fmt.Errorf("failed to parse configuration file %s: expected top-level mapping", path)
+	}
+	var inherits []string
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value != "inherits" {
+			continue
+		}
+		list, err := decodeFileInherits(root.Content[i+1])
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		inherits = list
+	}
+	return inherits, nil
+}
+
 // validateConfig validates the configuration structure
 func validateConfig(config *SecretsConfig) error {
 	if len(config.Environments) == 0 {
+		if len(config.FileInherits) > 0 {
+			return nil
+		}
 		return fmt.Errorf("no environments defined in configuration")
 	}
 

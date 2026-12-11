@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -150,5 +151,94 @@ func TestFindConfigFilesMergeLimits(t *testing.T) {
 
 	if _, err := FindConfigFiles(mid, zero); err == nil {
 		t.Fatal("expected error when the start directory has no config and the limit is 0")
+	}
+}
+
+func TestExpandInheritedConfigs(t *testing.T) {
+	root := t.TempDir()
+	app := filepath.Join(root, "app")
+	services := filepath.Join(root, "services", "api")
+	if err := os.MkdirAll(app, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(services, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	down := filepath.Join(services, "ws.yaml")
+	parent := filepath.Join(root, "ws.yaml")
+	child := filepath.Join(app, "ws.yaml")
+	extra := filepath.Join(root, "extra.yaml")
+	outside := filepath.Join(t.TempDir(), "outside.yaml")
+	write := func(path, body string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(down, "default:\n  provider: local\n  env:\n    FROM_DOWN:\n      value: down\n")
+	write(extra, "default:\n  provider: local\n  env:\n    FROM_EXTRA:\n      value: extra\n")
+	write(outside, "default:\n  provider: local\n  env:\n    FROM_OUTSIDE:\n      value: outside\n")
+	write(parent, "inherits:\n  - ./services/api/ws.yaml\ndefault:\n  provider: local\n  env:\n    FROM_PARENT:\n      value: parent\n")
+	write(child, "inherits:\n  - "+outside+"\n  - ../extra.yaml\ndefault:\n  provider: local\n  env:\n    FROM_CHILD:\n      value: child\n")
+
+	got, err := ExpandInheritedConfigs([]string{parent, child})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{down, parent, outside, extra, child}
+	if len(got) != len(want) {
+		t.Fatalf("got %v want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("got %v want %v", got, want)
+		}
+	}
+
+	// The same inherited file keeps the closest occurrence.
+	write(parent, "inherits:\n  - ./extra.yaml\ndefault:\n  provider: local\n  env:\n    FROM_PARENT:\n      value: parent\n")
+	write(child, "inherits: ../extra.yaml\ndefault:\n  provider: local\n  env:\n    FROM_CHILD:\n      value: child\n")
+	got, err = ExpandInheritedConfigs([]string{parent, child})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want = []string{parent, extra, child}
+	if len(got) != len(want) || got[0] != parent || got[1] != extra || got[2] != child {
+		t.Fatalf("dedupe got %v", got)
+	}
+
+	// Limit 0 is only the closest file, plus that file's own inherits.
+	closest, err := FindConfigFiles(app, MergeUpwards{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err = ExpandInheritedConfigs(closest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0] != extra || got[1] != child {
+		t.Fatalf("closest inherits got %v", got)
+	}
+
+	write(child, "default:\n  provider: local\n  env:\n    FROM_CHILD:\n      value: child\n")
+	got, err = ExpandInheritedConfigs([]string{child})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] != child {
+		t.Fatalf("closest without inherits got %v", got)
+	}
+
+	write(parent, "inherits:\n  - ./missing.yaml\ndefault:\n  provider: local\n  env:\n    FROM_PARENT:\n      value: parent\n")
+	if _, err := ExpandInheritedConfigs([]string{parent}); err == nil || !strings.Contains(err.Error(), parent) {
+		t.Fatalf("missing file: %v", err)
+	}
+
+	left := filepath.Join(root, "left.yaml")
+	right := filepath.Join(root, "right.yaml")
+	write(left, "inherits:\n  - ./right.yaml\ndefault:\n  provider: local\n  env:\n    A:\n      value: a\n")
+	write(right, "inherits:\n  - ./left.yaml\ndefault:\n  provider: local\n  env:\n    B:\n      value: b\n")
+	if _, err := ExpandInheritedConfigs([]string{left}); err == nil || !strings.Contains(err.Error(), right) {
+		t.Fatalf("cycle: %v", err)
 	}
 }

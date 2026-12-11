@@ -4,8 +4,14 @@
   "title": "Project Configuration File",
   "description": "Schema for a project configuration file with multiple environments.",
   "type": "object",
+  "properties": {
+    "inherits": {
+      "description": "Other config files to merge before this file. A path or a list of paths, relative to this file or absolute. Earlier entries are the base, later entries override them, and this file overrides all of them. Only the listed path is opened.",
+      "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }]
+    }
+  },
   "patternProperties": {
-    "^[a-zA-Z0-9_-]+$": {
+    "^(?!inherits$)[a-zA-Z0-9_-]+$": {
       "type": "object",
       "properties": {
         "provider": {
@@ -30,7 +36,7 @@
           "type": "string"
         },
         "inherits": {
-          "description": "One or more environment names to inherit variables from (in order).",
+          "description": "One or more environment names in this same file. Their variables are applied first, then this environment's env overrides them.",
           "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }]
         },
         "cache": {

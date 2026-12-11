@@ -122,7 +122,7 @@
 							</p>
 							<CodeBlock
 								lang="bash"
-								code={`export BWS_ACCESS_TOKEN="0.48c78342-1635-48a6-accd-afbe01336365.C0tMmQqHnAp1h0gL8bngprlPOYutt0:B3h5D+YgLvFiQhWkIq6Bow=="`}
+								code="export BWS_ACCESS_TOKEN=&quot;0.48c78342-1635-48a6-accd-afbe01336365.C0tMmQqHnAp1h0gL8bngprlPOYutt0:B3h5D+YgLvFiQhWkIq6Bow==&quot;"
 							/>
 							<p class="mt-4 text-sm">
 								<code>bws</code> requires <code>BWS_ACCESS_TOKEN</code> on every run. The state file caches
@@ -141,7 +141,7 @@
 								point <code>bws</code> at that server. withsecrets reads the file <code>bws</code>
 								writes:
 							</p>
-							<CodeBlock lang="bash" code={`bws config server-base https://vault.bitwarden.eu`} />
+							<CodeBlock lang="bash" code="bws config server-base https://vault.bitwarden.eu" />
 							<p class="mt-4 text-sm">
 								That saves <code>~/.config/bws/config</code>. withsecrets also honors
 								<code>BWS_CONFIG_FILE</code>, <code>BWS_PROFILE</code>, and
@@ -199,7 +199,7 @@
 								<div>
 									<h4 class="font-bold">Application Default Credentials</h4>
 									<p class="mb-2">Use gcloud for local development:</p>
-									<CodeBlock lang="bash" code={`gcloud auth application-default login`} />
+									<CodeBlock lang="bash" code="gcloud auth application-default login" />
 								</div>
 								<div class="divider">OR</div>
 								<div>
@@ -209,7 +209,7 @@
 									</p>
 									<CodeBlock
 										lang="bash"
-										code={`export GOOGLE_APPLICATION_CREDENTIALS="/path/to/service-account-key.json"`}
+										code="export GOOGLE_APPLICATION_CREDENTIALS=&quot;/path/to/service-account-key.json&quot;"
 									/>
 								</div>
 								<div class="divider">OR</div>
@@ -232,10 +232,7 @@
 							<div class="card-body">
 								<h3 class="card-title">2. Enable Secret Manager API</h3>
 								<p class="mb-4">Make sure the Secret Manager API is enabled in your GCP project:</p>
-								<CodeBlock
-									lang="bash"
-									code={`gcloud services enable secretmanager.googleapis.com`}
-								/>
+								<CodeBlock lang="bash" code="gcloud services enable secretmanager.googleapis.com" />
 							</div>
 						</div>
 
@@ -797,7 +794,7 @@ export OPENBAO_NAMESPACE="your-namespace"    # Optional: overrides BAO_NAMESPACE
 							<p class="mb-4">
 								Enable debug mode to see detailed information about authentication and API calls:
 							</p>
-							<CodeBlock lang="bash" code={`ws run --debug -- echo "Testing connection"`} />
+							<CodeBlock lang="bash" code="ws run --debug -- echo &quot;Testing connection&quot;" />
 						</div>
 					</div>
 				</div>
