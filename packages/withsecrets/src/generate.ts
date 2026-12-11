@@ -64,20 +64,158 @@ export function findConfigFile(start: string): string {
   }
 }
 
+interface DeclaredField {
+  name: string;
+  variable: SchemaVariable;
+}
+
+interface FieldGroup {
+  envs: string[];
+  fields: DeclaredField[];
+}
+
 export function renderDeclarations(schema: SchemaDocument): string {
-  const names = Object.keys(schema.environments).sort(compareKeys);
-  const blocks = names.map((name) => renderEnvironment(name, schema.environments[name]));
-  const body = blocks.length > 0 ? `\n${blocks.join("\n")}\n  ` : "\n  ";
+  const envNames = Object.keys(schema.environments).sort(compareKeys);
+  // Identical variables are declared once. A union of environments then keeps
+  // that property symbol, so the description still shows. Separate object types drop it.
+  const { groups, unique } = groupSharedFields(schema, envNames);
+  const groupKeys = [...groups.keys()].sort(compareKeys);
+  const fieldNames = allocateInterfaceNames(
+    "WithSecretsFields",
+    groupKeys.map((key) => ({ key, label: (groups.get(key)?.envs ?? []).map(identifierPart).join("_") })),
+  );
+  const envInterfaceNames = allocateInterfaceNames(
+    "WithSecretsEnv",
+    envNames.map((name) => ({ key: name, label: name })),
+  );
+
+  const blocks: string[] = [];
+  for (const key of groupKeys) {
+    const group = groups.get(key);
+    const interfaceName = fieldNames.get(key);
+    if (!group || !interfaceName) continue;
+    blocks.push(renderInterface(interfaceName, [], group.fields));
+  }
+  for (const env of envNames) {
+    const interfaceName = envInterfaceNames.get(env);
+    if (!interfaceName) continue;
+    const parents = groupKeys
+      .filter((key) => groups.get(key)?.envs.includes(env))
+      .flatMap((key) => {
+        const name = fieldNames.get(key);
+        return name ? [name] : [];
+      });
+    blocks.push(renderInterface(interfaceName, parents, unique.get(env) ?? []));
+  }
+
+  const schemaLines = envNames.map((env) => {
+    const interfaceName = envInterfaceNames.get(env);
+    if (!interfaceName) throw new Error("withsecrets: missing environment interface");
+    return `${pad(4)}${propName(env)}: ${interfaceName};`;
+  });
+  const schemaBody = schemaLines.length > 0 ? `\n${schemaLines.join("\n")}\n  ` : "\n  ";
+  const prelude = blocks.length > 0 ? `${blocks.join("\n")}\n` : "";
   const text = `${HEADER}import "@dont-be-evil-company/withsecrets";
 
 declare module "@dont-be-evil-company/withsecrets" {
-  interface WithSecretsSchema {${body}}
+${prelude}  interface WithSecretsSchema {${schemaBody}}
 }
 `;
   if (text.length > MAX_DECLARATION_CHARS) {
     throw new Error("withsecrets: generated declarations exceed the size limit");
   }
   return text;
+}
+
+function groupSharedFields(
+  schema: SchemaDocument,
+  envNames: string[],
+): { groups: Map<string, FieldGroup>; unique: Map<string, DeclaredField[]> } {
+  const occurrences = new Map<string, { env: string; variable: SchemaVariable; signature: string }[]>();
+  for (const env of envNames) {
+    for (const [name, variable] of Object.entries(schema.environments[env]?.variables ?? {})) {
+      const list = occurrences.get(name) ?? [];
+      list.push({ env, variable, signature: variableSignature(variable) });
+      occurrences.set(name, list);
+    }
+  }
+
+  const groups = new Map<string, FieldGroup>();
+  const unique = new Map<string, DeclaredField[]>();
+  for (const [name, items] of occurrences) {
+    const bySignature = new Map<string, { variable: SchemaVariable; envs: string[] }>();
+    for (const item of items) {
+      const group = bySignature.get(item.signature) ?? { variable: item.variable, envs: [] };
+      group.envs.push(item.env);
+      bySignature.set(item.signature, group);
+    }
+    for (const group of bySignature.values()) {
+      group.envs.sort(compareKeys);
+      const field = { name, variable: group.variable };
+      if (group.envs.length < 2) {
+        const env = group.envs[0];
+        if (!env) continue;
+        const fields = unique.get(env) ?? [];
+        fields.push(field);
+        unique.set(env, fields);
+        continue;
+      }
+      const key = group.envs.join("\0");
+      const bucket = groups.get(key) ?? { envs: group.envs, fields: [] };
+      bucket.fields.push(field);
+      groups.set(key, bucket);
+    }
+  }
+  for (const group of groups.values()) group.fields.sort((left, right) => compareKeys(left.name, right.name));
+  for (const fields of unique.values()) fields.sort((left, right) => compareKeys(left.name, right.name));
+  return { groups, unique };
+}
+
+function variableSignature(variable: SchemaVariable): string {
+  return JSON.stringify([variable.type, variable.description ?? "", renderShape(variable.shape, 0)]);
+}
+
+function allocateInterfaceNames(prefix: string, items: { key: string; label: string }[]): Map<string, string> {
+  const named = items.map((item) => ({ ...item, base: `${prefix}_${identifierPart(item.label)}` }));
+  const counts = new Map<string, number>();
+  for (const item of named) counts.set(item.base, (counts.get(item.base) ?? 0) + 1);
+  const used = new Set<string>();
+  const result = new Map<string, string>();
+  for (const item of [...named].sort((left, right) => compareKeys(left.key, right.key))) {
+    let name = (counts.get(item.base) ?? 0) > 1 ? `${item.base}_${stableSuffix(item.key)}` : item.base;
+    while (used.has(name)) name = `${name}_${stableSuffix(name)}`;
+    used.add(name);
+    result.set(item.key, name);
+  }
+  return result;
+}
+
+function identifierPart(name: string): string {
+  const sanitized = name.replace(/[^A-Za-z0-9_$]/g, "_");
+  if (sanitized.length > 0 && /^[A-Za-z_$]/.test(sanitized)) return sanitized;
+  return `_${sanitized}`;
+}
+
+function stableSuffix(value: string): string {
+  let hash = 2166136261;
+  for (const byte of Buffer.from(value)) {
+    hash ^= byte;
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+function renderInterface(name: string, parents: string[], fields: DeclaredField[]): string {
+  const head = parents.length > 0 ? `  interface ${name} extends ${parents.join(", ")}` : `  interface ${name}`;
+  if (fields.length === 0) return `${head} {}`;
+  const body = fields.map((field) => renderProperty(field.name, field.variable, 4)).join("\n");
+  return `${head} {\n${body}\n  }`;
+}
+
+function renderProperty(name: string, variable: SchemaVariable, indent: number): string {
+  const doc = jsdoc(variable.description, variable.type, indent);
+  const line = `${pad(indent)}${propName(name)}: ${renderShape(variable.shape, indent)};`;
+  return doc.length > 0 ? `${doc}\n${line}` : line;
 }
 
 export function parseSchemaDocument(value: unknown): SchemaDocument {
@@ -194,18 +332,6 @@ function parseShape(where: string, value: unknown): SchemaShape {
   }
 }
 
-function renderEnvironment(name: string, env: SchemaEnvironment | undefined): string {
-  const variables = Object.entries(env?.variables ?? {}).sort(([a], [b]) => compareKeys(a, b));
-  const lines: string[] = [];
-  for (const [varName, variable] of variables) {
-    const doc = jsdoc(variable.description, variable.type);
-    if (doc.length > 0) lines.push(doc);
-    lines.push(`${pad(6)}${propName(varName)}: ${renderShape(variable.shape, 6)};`);
-  }
-  const body = lines.length > 0 ? `\n${lines.join("\n")}\n    ` : "";
-  return `    ${propName(name)}: {${body}};`;
-}
-
 function renderShape(shape: SchemaShape, indent: number): string {
   switch (shape.kind) {
     case "string":
@@ -269,7 +395,7 @@ function useArrayGeneric(shape: SchemaShape): boolean {
   return false;
 }
 
-function jsdoc(description: string | undefined, yamlType: string): string {
+function jsdoc(description: string | undefined, yamlType: string, indent: number): string {
   const lines: string[] = [];
   if (description && description.trim().length > 0) {
     for (const line of description.replaceAll("\r\n", "\n").split("\n")) {
@@ -278,7 +404,9 @@ function jsdoc(description: string | undefined, yamlType: string): string {
   }
   if (yamlType !== "string") lines.push(`@withsecrets type ${yamlType}`);
   if (lines.length === 0) return "";
-  return `${lines.map((line) => `       * ${line}`).join("\n").replace(/^/, "      /**\n")}\n       */`;
+  const comment = pad(indent);
+  const star = pad(indent + 1);
+  return `${comment}/**\n${lines.map((line) => `${star}* ${line}`).join("\n")}\n${star}*/`;
 }
 
 function propName(name: string): string {

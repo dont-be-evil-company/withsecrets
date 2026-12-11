@@ -30,6 +30,7 @@ void test("generated declarations typecheck against the package", () => {
               ]),
             ),
           },
+          NAME: { type: "string", description: "Service name", shape: { kind: "string" } },
         },
       },
       prod: {
@@ -38,6 +39,7 @@ void test("generated declarations typecheck against the package", () => {
             type: "json-object",
             shape: object({ host: { kind: "string" } }),
           },
+          NAME: { type: "string", description: "Service name", shape: { kind: "string" } },
         },
       },
     },
@@ -82,6 +84,19 @@ void prodHost;
 
 // @ts-expect-error production database has no port
 prod.env.DATABASE.port;
+
+declare const production: boolean;
+const { process: either } = withsecrets.load(production ? "prod" : "default");
+const eitherName: string = either.env.NAME;
+const eitherHost: string = either.env.DATABASE.host;
+void eitherName;
+void eitherHost;
+
+// @ts-expect-error port is only on the default database
+either.env.DATABASE.port;
+
+// @ts-expect-error replicas are only on default
+either.env.REPLICAS;
 `,
     );
     const packageDir = path.join(dir, "node_modules", "@dont-be-evil-company", "withsecrets");
@@ -112,7 +127,11 @@ prod.env.DATABASE.port;
       }),
     );
     runTsc([typescriptBin(), "--pretty", "false", "-p", path.join(dir, "tsconfig.json")], dir);
-    assert.match(readFileSync(path.join(dir, "withsecrets-env.d.ts"), "utf8"), /DATABASE: \{/);
+    const declarationsText = readFileSync(path.join(dir, "withsecrets-env.d.ts"), "utf8");
+    assert.match(declarationsText, /DATABASE: \{/);
+    assert.match(declarationsText, /interface WithSecretsEnv_default extends WithSecretsFields_default_prod/);
+    assert.match(declarationsText, /interface WithSecretsEnv_prod extends WithSecretsFields_default_prod/);
+    assert.equal(declarationsText.match(/NAME: string;/g)?.length, 1);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
