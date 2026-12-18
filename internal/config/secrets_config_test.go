@@ -1455,3 +1455,28 @@ base:
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "top-level inherits must be a file path or a list of file paths")
 }
+
+func TestLoadSecretsConfigColonEnvironmentName(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "ws.yaml")
+	content := `
+default:
+  provider: local
+  env:
+    FOO:
+      value: foo
+"prod:eu_2":
+  provider: local
+  env:
+    BAR:
+      value: bar
+`
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+
+	cfg, err := LoadSecretsConfig(path)
+	require.NoError(t, err)
+
+	env, err := cfg.GetEnvironment("prod:eu_2")
+	require.NoError(t, err)
+	require.Equal(t, "bar", env.Env["BAR"].Value)
+}

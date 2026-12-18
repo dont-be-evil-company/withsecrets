@@ -61,6 +61,7 @@ func init() {
 	convertCmd.Flags().StringVar(&convertName, "name", "", "Service name to read Knative Service from when using --from ksvc")
 
 	convertCmd.MarkFlagRequired("from")
+	registerEnvFlagCompletion(convertCmd)
 
 	rootCmd.AddCommand(convertCmd)
 }

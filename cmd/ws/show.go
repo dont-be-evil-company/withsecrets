@@ -77,6 +77,8 @@ func init() {
 	if envFlag != nil {
 		envFlag.NoOptDefVal = showListEnvironmentsValue
 	}
+	registerEnvFlagCompletion(showCmd)
+	showCmd.ValidArgsFunction = completeShowVariables
 	rootCmd.AddCommand(showCmd)
 }
 

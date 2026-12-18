@@ -66,12 +66,14 @@ func init() {
 	sourceCmd.Flags().StringVarP(&sourceConfigFile, "config", "c", "", "Path to ws.yaml configuration file")
 	sourceCmd.Flags().StringVar(&sourceShell, "shell", "auto", "Shell dialect: auto, bash, zsh, fish, sh, powershell, or cmd")
 	addMergeUpwardsFlag(sourceCmd)
+	registerEnvFlagCompletion(sourceCmd)
 	rootCmd.AddCommand(sourceCmd)
 
 	unsourceCmd.Flags().StringVarP(&unsourceEnvironment, "env", "e", "default", "Environment to use when __WS_SOURCED_KEYS is unset (default: default)")
 	unsourceCmd.Flags().StringVarP(&unsourceConfigFile, "config", "c", "", "Path to ws.yaml configuration file")
 	unsourceCmd.Flags().StringVar(&unsourceShell, "shell", "auto", "Shell dialect: auto, bash, zsh, fish, sh, powershell, or cmd")
 	addMergeUpwardsFlag(unsourceCmd)
+	registerEnvFlagCompletion(unsourceCmd)
 	rootCmd.AddCommand(unsourceCmd)
 }
 

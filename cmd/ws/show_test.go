@@ -115,6 +115,53 @@ staging:
 	assert.Equal(t, "BAR=bar", output)
 }
 
+func TestRunShowCommandColonEnvironmentName(t *testing.T) {
+	t.Cleanup(func() {
+		showEnvironment = "default"
+		showConfigFile = ""
+		showSensitive = false
+		showOutput = "dotenv"
+	})
+
+	dir := t.TempDir()
+	configPath := dir + "/ws.yaml"
+	configContent := `
+default:
+  provider: local
+  env:
+    FOO:
+      value: foo
+"prod:eu_2":
+  provider: local
+  env:
+    BAR:
+      value: bar
+`
+	require.NoError(t, os.WriteFile(configPath, []byte(configContent), 0o644))
+
+	showEnvironment = "prod:eu_2"
+	showConfigFile = configPath
+
+	originalStdout := os.Stdout
+	r, w, err := os.Pipe()
+	require.NoError(t, err)
+	os.Stdout = w
+
+	runErr := runShowCommand(nil, false)
+
+	require.NoError(t, runErr)
+
+	require.NoError(t, w.Close())
+	os.Stdout = originalStdout
+
+	outputBytes, err := io.ReadAll(r)
+	require.NoError(t, err)
+	require.NoError(t, r.Close())
+
+	output := strings.TrimSpace(string(outputBytes))
+	assert.Equal(t, "BAR=bar", output)
+}
+
 func TestRunShowCommandConsumesArgWhenEnvFlagNoOptSet(t *testing.T) {
 	t.Cleanup(func() {
 		showEnvironment = "default"

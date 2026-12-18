@@ -63,6 +63,7 @@ func init() {
 	runCmd.Flags().BoolVar(&contain, "contain", false, "Only use environment variables from ws.yaml, do not merge with OS environment")
 	addMergeUpwardsFlag(runCmd)
 	runCmd.Flags().StringVar(&commandFlag, "command", "", "Run an arbitrary command string in a shell with access to injected environment variables")
+	registerEnvFlagCompletion(runCmd)
 	rootCmd.AddCommand(runCmd)
 }
 

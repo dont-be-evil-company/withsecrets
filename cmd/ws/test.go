@@ -36,6 +36,7 @@ func init() {
 	testCmd.Flags().StringVarP(&testEnvironment, "env", "e", "default", "Environment to use (default: default)")
 	testCmd.Flags().StringVarP(&testConfigFile, "config", "c", "", "Path to ws.yaml configuration file")
 	addMergeUpwardsFlag(testCmd)
+	registerEnvFlagCompletion(testCmd)
 	rootCmd.AddCommand(testCmd)
 }
 

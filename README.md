@@ -458,7 +458,8 @@ and maps them to environment variables. The example includes:
 Each top-level section corresponds to a different environment,
 such as `default`, `development`, `staging`, and `production`.
 
-They're completely arbitrary.
+Environment names may use letters, digits, `_`, `-`, and `:`.
+Quote a name that contains `:`, for example `"prod:eu_2":`.
 
 The exception is `default`,
 which is the default to use, when no other `--env` is specified

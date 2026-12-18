@@ -219,6 +219,9 @@ production:
 							<p>
 								Each top-level section (like <code>default</code>, <code>development</code>,
 								<code>production</code>) represents a different environment configuration.
+								Names may use letters, digits, <code>_</code>, <code>-</code>, and
+								<code>:</code>. Quote a name that contains <code>:</code>, for example
+								<code>"prod:eu_2"</code>.
 							</p>
 						</div>
 					</div>

@@ -11,7 +11,7 @@
     }
   },
   "patternProperties": {
-    "^(?!inherits$)[a-zA-Z0-9_-]+$": {
+    "^(?!inherits$)[a-zA-Z0-9_:-]+$": {
       "type": "object",
       "properties": {
         "provider": {

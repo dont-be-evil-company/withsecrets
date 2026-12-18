@@ -123,6 +123,7 @@ func init() {
 	cacheCmd.PersistentFlags().StringVarP(&cacheEnv, "env", "e", "", "withsecrets environment name")
 	cacheCmd.PersistentFlags().StringVarP(&cacheName, "name", "n", "", "Environment name")
 	cacheCmd.PersistentFlags().BoolVarP(&cacheVerbose, "verbose", "v", false, "Verbose output")
+	registerEnvFlagCompletion(cacheCmd)
 
 	// Cache clear flags
 	cacheClearCmd.Flags().Bool("all", false, "Clear all cached secrets")
