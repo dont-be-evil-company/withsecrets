@@ -1005,6 +1005,34 @@ child:
 	})
 }
 
+func TestLoadSecretsConfigUnresolvedLeavesInheritance(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "ws.yaml")
+	content := `default:
+  provider: local
+  env:
+    FROM_DEFAULT:
+      value: default
+worker:
+  provider: local
+  inherits: default
+  env:
+    PORT:
+      value: "3026"
+`
+	require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+
+	cfg, err := LoadSecretsConfigUnresolved(path)
+	require.NoError(t, err)
+	require.Equal(t, []string{"default"}, cfg.Environments["worker"].Inherits)
+	require.NotContains(t, cfg.Environments["worker"].Env, "FROM_DEFAULT")
+	require.Equal(t, "3026", cfg.Environments["worker"].Env["PORT"].Value)
+
+	require.NoError(t, FinalizeSecretsConfig(cfg))
+	require.Equal(t, "default", cfg.Environments["worker"].Env["FROM_DEFAULT"].Value)
+	require.Equal(t, "3026", cfg.Environments["worker"].Env["PORT"].Value)
+}
+
 func TestMultipleVariableInterpolation(t *testing.T) {
 	t.Run("multiple variables in single string", func(t *testing.T) {
 		config := &SecretsConfig{

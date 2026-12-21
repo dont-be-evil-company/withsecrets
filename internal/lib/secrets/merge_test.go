@@ -148,3 +148,134 @@ default:
 	require.Equal(t, "app", merged.Vars["FROM_APP"].Value)
 	require.True(t, merged.DefinedInClosest)
 }
+
+func TestResolveMergedEnvironmentInheritsMergedDefault(t *testing.T) {
+	root := t.TempDir()
+	templateDir := filepath.Join(root, "infra", "devenv", "src")
+	serviceDir := filepath.Join(root, "services", "app")
+	require.NoError(t, os.MkdirAll(templateDir, 0o755))
+	require.NoError(t, os.MkdirAll(serviceDir, 0o755))
+
+	template := filepath.Join(templateDir, "ws-template.yaml")
+	service := filepath.Join(serviceDir, "ws.yaml")
+	require.NoError(t, os.WriteFile(template, []byte(`
+default:
+  provider: local
+  env:
+    FROM_TEMPLATE:
+      value: template
+    RUNTIME:
+      value: template
+    SHARED:
+      value: template
+`), 0o644))
+	require.NoError(t, os.WriteFile(service, []byte(`
+inherits:
+  - ../../infra/devenv/src/ws-template.yaml
+
+default:
+  provider: local
+  env:
+    RUNTIME:
+      value: local
+    WORKLOAD_MODE:
+      value: ALL
+    SHARED:
+      value: service
+
+worker:
+  provider: local
+  inherits: default
+  env:
+    WORKLOAD_MODE:
+      value: WORKER
+    PORT:
+      value: "3026"
+    URL:
+      value: http://${RUNTIME}
+
+api:
+  provider: local
+  inherits: default
+  env:
+    WORKLOAD_MODE:
+      value: API
+
+sidecar:
+  provider: local
+  env:
+    ONLY_SIDECAR:
+      value: sidecar
+`), 0o644))
+
+	files, err := config.ExpandInheritedConfigs([]string{service})
+	require.NoError(t, err)
+	require.Equal(t, []string{template, service}, files)
+
+	ctx := context.Background()
+	factory := NewSecretManagerFactory()
+
+	def, err := ResolveMergedEnvironment(ctx, factory, files, "default")
+	require.NoError(t, err)
+	require.Equal(t, "template", def.Vars["FROM_TEMPLATE"].Value)
+	require.Equal(t, template, def.Vars["FROM_TEMPLATE"].SourceFile)
+	require.Equal(t, "local", def.Vars["RUNTIME"].Value)
+	require.Equal(t, "service", def.Vars["SHARED"].Value)
+	require.Equal(t, "ALL", def.Vars["WORKLOAD_MODE"].Value)
+
+	worker, err := ResolveMergedEnvironment(ctx, factory, files, "worker")
+	require.NoError(t, err)
+	require.Equal(t, "template", worker.Vars["FROM_TEMPLATE"].Value)
+	require.Equal(t, template, worker.Vars["FROM_TEMPLATE"].SourceFile)
+	require.Equal(t, "local", worker.Vars["RUNTIME"].Value)
+	require.Equal(t, "service", worker.Vars["SHARED"].Value)
+	require.Equal(t, "WORKER", worker.Vars["WORKLOAD_MODE"].Value)
+	require.Equal(t, "3026", worker.Vars["PORT"].Value)
+	require.Equal(t, "http://local", worker.Vars["URL"].Value)
+	require.True(t, worker.DefinedInClosest)
+
+	api, err := ResolveMergedEnvironment(ctx, factory, files, "api")
+	require.NoError(t, err)
+	require.Equal(t, "template", api.Vars["FROM_TEMPLATE"].Value)
+	require.Equal(t, "API", api.Vars["WORKLOAD_MODE"].Value)
+	require.Equal(t, "local", api.Vars["RUNTIME"].Value)
+
+	sidecar, err := ResolveMergedEnvironment(ctx, factory, files, "sidecar")
+	require.NoError(t, err)
+	require.Equal(t, "sidecar", sidecar.Vars["ONLY_SIDECAR"].Value)
+	_, hasTemplate := sidecar.Vars["FROM_TEMPLATE"]
+	require.False(t, hasTemplate)
+	_, hasRuntime := sidecar.Vars["RUNTIME"]
+	require.False(t, hasRuntime)
+}
+
+func TestResolveMergedEnvironmentInheritsParentOnlyDefault(t *testing.T) {
+	root := t.TempDir()
+	template := filepath.Join(root, "ws-template.yaml")
+	service := filepath.Join(root, "ws.yaml")
+	require.NoError(t, os.WriteFile(template, []byte(`
+default:
+  provider: local
+  env:
+    FROM_TEMPLATE:
+      value: template
+`), 0o644))
+	require.NoError(t, os.WriteFile(service, []byte(`
+inherits:
+  - ./ws-template.yaml
+worker:
+  provider: local
+  inherits: default
+  env:
+    PORT:
+      value: "3026"
+`), 0o644))
+
+	files, err := config.ExpandInheritedConfigs([]string{service})
+	require.NoError(t, err)
+
+	worker, err := ResolveMergedEnvironment(context.Background(), NewSecretManagerFactory(), files, "worker")
+	require.NoError(t, err)
+	require.Equal(t, "template", worker.Vars["FROM_TEMPLATE"].Value)
+	require.Equal(t, "3026", worker.Vars["PORT"].Value)
+}

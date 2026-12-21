@@ -366,12 +366,13 @@ default:
 				<div class="card bg-base-200 mb-6">
 					<div class="card-body">
 						<ClickableHeadline level={3} id="environment-inherits" className="card-title"
-							>Inheriting environments in the same file</ClickableHeadline
+							>Inheriting environments</ClickableHeadline
 						>
 						<p class="mb-4">
-							<code>inherits</code> inside an environment names other environments in that same
-							file. Their variables are applied first, then this environment's <code>env</code> overrides
-							them. A single name or a list both work.
+							<code>inherits</code> inside an environment names other environments after config
+							files are merged. Their variables are applied first, then this environment's <code>env</code> overrides
+							them. A single name or a list both work. Values brought in by top-level file
+							<code>inherits</code> are included in the parent environment.
 						</p>
 						<CodeBlock
 							lang="yaml"

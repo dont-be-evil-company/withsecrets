@@ -580,6 +580,20 @@ func resolveInheritance(config *SecretsConfig) error {
 
 // LoadSecretsConfig loads the ws.yaml configuration file
 func LoadSecretsConfig(configPath string) (*SecretsConfig, error) {
+	config, err := LoadSecretsConfigUnresolved(configPath)
+	if err != nil {
+		return nil, err
+	}
+	if err := FinalizeSecretsConfig(config); err != nil {
+		return nil, err
+	}
+	return config, nil
+}
+
+// LoadSecretsConfigUnresolved parses a config file and expands Terraform.
+// Environment inheritance, interpolation, and validation are left unresolved so
+// several files can be merged before those steps run.
+func LoadSecretsConfigUnresolved(configPath string) (*SecretsConfig, error) {
 	logger := log.NewLogger()
 
 	if configPath == "" {
@@ -622,31 +636,53 @@ func LoadSecretsConfig(configPath string) (*SecretsConfig, error) {
 		return nil, fmt.Errorf("failed to expand terraform environments: %w", err)
 	}
 
-	// Resolve inheritance before any interpolations or validation
+	if len(config.Environments) == 0 && len(config.FileInherits) == 0 {
+		return nil, fmt.Errorf("invalid configuration: no environments defined in configuration")
+	}
+
+	return &config, nil
+}
+
+// FinalizeSecretsConfig resolves environment inheritance, interpolates values,
+// and validates the result. Call this after files have been merged.
+func FinalizeSecretsConfig(config *SecretsConfig) error {
+	logger := log.NewLogger()
+
 	logger.Debug("Resolving environment inheritance")
-	if err := resolveInheritance(&config); err != nil {
+	if err := resolveInheritance(config); err != nil {
 		logger.Debug("Failed to resolve environment inheritance", "error", err)
-		return nil, fmt.Errorf("failed to resolve inheritance: %w", err)
+		return fmt.Errorf("failed to resolve inheritance: %w", err)
 	}
 	logger.Debug("Environment inheritance resolved successfully")
 
-	// Process environment variable interpolations
+	if err := ProcessValueInterpolations(config); err != nil {
+		return err
+	}
+	return ValidateSecretsConfig(config)
+}
+
+// ProcessValueInterpolations resolves ${VAR} references in environment values.
+func ProcessValueInterpolations(config *SecretsConfig) error {
+	logger := log.NewLogger()
 	logger.Debug("Processing environment variable interpolations")
-	if err := processValueInterpolations(&config); err != nil {
+	if err := processValueInterpolations(config); err != nil {
 		logger.Debug("Failed to process environment variable interpolations", "error", err)
-		return nil, fmt.Errorf("failed to process environment variable interpolations: %w", err)
+		return fmt.Errorf("failed to process environment variable interpolations: %w", err)
 	}
 	logger.Debug("Environment variable interpolations processed successfully")
+	return nil
+}
 
-	// Validate configuration
+// ValidateSecretsConfig checks providers, env items, and required fields.
+func ValidateSecretsConfig(config *SecretsConfig) error {
+	logger := log.NewLogger()
 	logger.Debug("Validating configuration")
-	if err := validateConfig(&config); err != nil {
+	if err := validateConfig(config); err != nil {
 		logger.Debug("Configuration validation failed", "error", err)
-		return nil, fmt.Errorf("invalid configuration: %w", err)
+		return fmt.Errorf("invalid configuration: %w", err)
 	}
-
 	logger.Debug("Configuration validation passed")
-	return &config, nil
+	return nil
 }
 
 // GetEnvironment returns the configuration for a specific environment

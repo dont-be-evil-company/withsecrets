@@ -45,6 +45,19 @@ type loadedConfig struct {
 	cfg  *config.SecretsConfig
 }
 
+type mergedProject struct {
+	closest string
+	cfg     *config.SecretsConfig
+	sources map[string]map[string]string
+	defined map[string]string
+	inClose map[string]bool
+}
+
+type resolvedEnv struct {
+	env     config.Environment
+	sources map[string]string
+}
+
 // DisplaySource renders source relative to the closest config's directory.
 // The closest file itself is shown by its base name.
 func DisplaySource(closest, source string) string {
@@ -64,11 +77,11 @@ func DisplaySource(closest, source string) string {
 // ListEnvRefs returns every environment name in files.
 // files are farthest-first. Provider and project come from the closest file that defines the name.
 func ListEnvRefs(files []string) ([]EnvRef, error) {
-	loaded, err := loadConfigs(files)
+	project, err := loadMergedProject(files)
 	if err != nil {
 		return nil, err
 	}
-	return envRefs(loaded), nil
+	return project.envRefs(), nil
 }
 
 // EnvironmentNames returns the sorted union of environment names.
@@ -85,28 +98,22 @@ func EnvironmentNames(files []string) ([]string, error) {
 	return names, nil
 }
 
-// ContributingEnvironments returns each file's resolved environment for envName.
-// Files that do not define the name are skipped. Order is farthest-first.
+// ContributingEnvironments returns the merged environment for envName.
+// The merged environment includes keys inherited from parent environments
+// after files are combined, so providers from those parents are included.
 func ContributingEnvironments(files []string, envName string) ([]config.Environment, error) {
 	if envName == "" {
 		envName = "default"
 	}
-	loaded, err := loadConfigs(files)
+	project, err := loadMergedProject(files)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]config.Environment, 0, len(loaded))
-	for _, file := range loaded {
-		env, err := file.cfg.GetEnvironment(envName)
-		if err != nil {
-			continue
-		}
-		out = append(out, *env)
+	env, err := project.cfg.GetEnvironment(envName)
+	if err != nil {
+		return nil, err
 	}
-	if len(out) == 0 {
-		return nil, fmt.Errorf("environment '%s' not found in configuration", envName)
-	}
-	return out, nil
+	return []config.Environment{*env}, nil
 }
 
 // LookupEnv returns the closest definition of envName.
@@ -126,29 +133,29 @@ func LookupEnv(files []string, envName string) (EnvRef, error) {
 	return EnvRef{}, fmt.Errorf("environment '%s' not found in configuration", envName)
 }
 
-// ResolveMergedEnvironment resolves envName in each file and overlays the results.
-// files are farthest-first. A file that does not define the environment is skipped.
+// ResolveMergedEnvironment merges files, applies environment inheritance, and
+// resolves envName. files are farthest-first.
 func ResolveMergedEnvironment(ctx context.Context, factory *SecretManagerFactory, files []string, envName string) (MergedEnvironment, error) {
 	if envName == "" {
 		envName = "default"
 	}
-	loaded, err := loadConfigs(files)
+	project, err := loadMergedProject(files)
 	if err != nil {
 		return MergedEnvironment{}, err
 	}
-	return resolveLoaded(ctx, factory, loaded, envName)
+	return resolveMerged(ctx, factory, project, envName)
 }
 
 // ResolveAllEnvironments resolves every environment name across files.
 func ResolveAllEnvironments(ctx context.Context, factory *SecretManagerFactory, files []string) (map[string]MergedEnvironment, error) {
-	loaded, err := loadConfigs(files)
+	project, err := loadMergedProject(files)
 	if err != nil {
 		return nil, err
 	}
-	refs := envRefs(loaded)
+	refs := project.envRefs()
 	out := make(map[string]MergedEnvironment, len(refs))
 	for _, ref := range refs {
-		merged, err := resolveLoaded(ctx, factory, loaded, ref.Name)
+		merged, err := resolveMerged(ctx, factory, project, ref.Name)
 		if err != nil {
 			return nil, err
 		}
@@ -186,7 +193,7 @@ func loadConfigs(files []string) ([]loadedConfig, error) {
 	}
 	loaded := make([]loadedConfig, 0, len(files))
 	for _, path := range files {
-		cfg, err := config.LoadSecretsConfig(path)
+		cfg, err := config.LoadSecretsConfigUnresolved(path)
 		if err != nil {
 			return nil, fmt.Errorf("failed to load configuration %s: %w", path, err)
 		}
@@ -195,19 +202,158 @@ func loadConfigs(files []string) ([]loadedConfig, error) {
 	return loaded, nil
 }
 
-func envRefs(loaded []loadedConfig) []EnvRef {
+func loadMergedProject(files []string) (*mergedProject, error) {
+	loaded, err := loadConfigs(files)
+	if err != nil {
+		return nil, err
+	}
+	return mergeLoaded(loaded)
+}
+
+func mergeLoaded(loaded []loadedConfig) (*mergedProject, error) {
 	if len(loaded) == 0 {
-		return nil
+		return nil, fmt.Errorf("no config file found (%s)", config.DefaultConfigFileName)
 	}
 	closest := loaded[len(loaded)-1]
-	type acc struct {
-		file string
-		env  config.Environment
+	names := environmentUnion(loaded)
+	resolved := make(map[string]resolvedEnv, len(names))
+	resolving := make(map[string]bool)
+
+	var resolveName func(string) (resolvedEnv, error)
+	resolveName = func(name string) (resolvedEnv, error) {
+		if env, ok := resolved[name]; ok {
+			return env, nil
+		}
+		if resolving[name] {
+			return resolvedEnv{}, fmt.Errorf("inheritance cycle detected involving environment '%s'", name)
+		}
+		resolving[name] = true
+
+		merged := config.Environment{Env: map[string]config.EnvItem{}}
+		sources := map[string]string{}
+		defined := false
+		for _, file := range loaded {
+			base, ok := file.cfg.Environments[name]
+			if !ok {
+				continue
+			}
+			defined = true
+			contrib, contribSources, err := contributeEnvironment(file, base, resolveName)
+			if err != nil {
+				return resolvedEnv{}, err
+			}
+			overlayEnvironment(&merged, sources, contrib, contribSources, file.path)
+		}
+		if !defined {
+			return resolvedEnv{}, fmt.Errorf("inherits references unknown environment '%s'", name)
+		}
+
+		resolving[name] = false
+		out := resolvedEnv{env: merged, sources: sources}
+		resolved[name] = out
+		return out, nil
 	}
-	found := make(map[string]acc)
+
+	cfg := &config.SecretsConfig{Environments: make(map[string]config.Environment, len(names))}
+	sources := make(map[string]map[string]string, len(names))
+	definedIn := make(map[string]string, len(names))
+	inClosest := make(map[string]bool, len(names))
+	for _, name := range names {
+		env, err := resolveName(name)
+		if err != nil {
+			return nil, err
+		}
+		cfg.Environments[name] = env.env
+		sources[name] = env.sources
+		for _, file := range loaded {
+			if _, ok := file.cfg.Environments[name]; ok {
+				definedIn[name] = file.path
+			}
+		}
+		_, inClosest[name] = closest.cfg.Environments[name]
+	}
+
+	if err := config.ProcessValueInterpolations(cfg); err != nil {
+		return nil, err
+	}
+	if err := config.ValidateSecretsConfig(cfg); err != nil {
+		return nil, err
+	}
+
+	return &mergedProject{
+		closest: closest.path,
+		cfg:     cfg,
+		sources: sources,
+		defined: definedIn,
+		inClose: inClosest,
+	}, nil
+}
+
+func contributeEnvironment(file loadedConfig, base config.Environment, resolveName func(string) (resolvedEnv, error)) (config.Environment, map[string]string, error) {
+	contrib := base
+	contrib.Env = map[string]config.EnvItem{}
+	sources := map[string]string{}
+
+	for _, parentName := range base.Inherits {
+		parent, err := resolveName(parentName)
+		if err != nil {
+			return config.Environment{}, nil, err
+		}
+		for key, item := range parent.env.Env {
+			if _, exists := contrib.Env[key]; exists {
+				continue
+			}
+			contrib.Env[key] = item
+			sources[key] = parent.sources[key]
+		}
+	}
+
+	for key, item := range base.Env {
+		contrib.Env[key] = stampItem(item, base)
+		sources[key] = file.path
+	}
+	return contrib, sources, nil
+}
+
+func overlayEnvironment(merged *config.Environment, sources map[string]string, contrib config.Environment, contribSources map[string]string, path string) {
+	merged.Provider = contrib.Provider
+	merged.Project = contrib.Project
+	merged.Region = contrib.Region
+	merged.Path = contrib.Path
+	merged.VarFile = contrib.VarFile
+	merged.Inherits = append([]string(nil), contrib.Inherits...)
+	merged.Cache = contrib.Cache
+	if merged.Env == nil {
+		merged.Env = map[string]config.EnvItem{}
+	}
+	for key, item := range contrib.Env {
+		merged.Env[key] = item
+		if source := contribSources[key]; source != "" {
+			sources[key] = source
+		} else {
+			sources[key] = path
+		}
+	}
+}
+
+func stampItem(item config.EnvItem, env config.Environment) config.EnvItem {
+	if item.Provider == "" {
+		item.Provider = env.Provider
+	}
+	if item.Project == "" {
+		item.Project = env.Project
+	}
+	if item.Region == "" {
+		item.Region = env.Region
+	}
+	return item
+}
+
+func environmentUnion(loaded []loadedConfig) []string {
+	found := make(map[string]struct{})
 	for _, file := range loaded {
-		for name, env := range file.cfg.Environments {
-			found[name] = acc{file: file.path, env: env}
+		for name := range file.cfg.Environments {
+			found[name] = struct{}{}
 		}
 	}
 	names := make([]string, 0, len(found))
@@ -215,92 +361,98 @@ func envRefs(loaded []loadedConfig) []EnvRef {
 		names = append(names, name)
 	}
 	sort.Strings(names)
+	return names
+}
+
+func (p *mergedProject) envRefs() []EnvRef {
+	names := make([]string, 0, len(p.cfg.Environments))
+	for name := range p.cfg.Environments {
+		names = append(names, name)
+	}
+	sort.Strings(names)
 	refs := make([]EnvRef, 0, len(names))
 	for _, name := range names {
-		item := found[name]
-		_, inClosest := closest.cfg.Environments[name]
 		refs = append(refs, EnvRef{
 			Name:             name,
-			File:             item.file,
-			DefinedInClosest: inClosest,
-			Env:              item.env,
+			File:             p.defined[name],
+			DefinedInClosest: p.inClose[name],
+			Env:              p.cfg.Environments[name],
 		})
 	}
 	return refs
 }
 
-func resolveLoaded(ctx context.Context, factory *SecretManagerFactory, loaded []loadedConfig, envName string) (MergedEnvironment, error) {
+func resolveMerged(ctx context.Context, factory *SecretManagerFactory, project *mergedProject, envName string) (MergedEnvironment, error) {
 	if factory == nil {
 		factory = NewSecretManagerFactory()
 	}
-	if len(loaded) == 0 {
-		return MergedEnvironment{}, fmt.Errorf("no config file found (%s)", config.DefaultConfigFileName)
+	env, err := project.cfg.GetEnvironment(envName)
+	if err != nil {
+		return MergedEnvironment{}, err
 	}
-	closest := loaded[len(loaded)-1]
+	definingFile := project.defined[envName]
 	merged := MergedEnvironment{
-		Name: envName,
-		Vars: map[string]MergedVariable{},
+		Name:             envName,
+		Provider:         env.Provider,
+		Project:          env.Project,
+		Region:           env.Region,
+		DefiningFile:     definingFile,
+		DefinedInClosest: project.inClose[envName],
+		Vars:             map[string]MergedVariable{},
 	}
-	defined := false
-	for _, file := range loaded {
-		env, err := file.cfg.GetEnvironment(envName)
-		if err != nil {
-			continue
+	values, refs, declaringKeys, err := factory.GetSecretsForEnvironmentWithCache(ctx, env, definingFile, envName)
+	if err != nil {
+		return MergedEnvironment{}, fmt.Errorf("failed to resolve environment %q from %s: %w", envName, definingFile, err)
+	}
+	sources := project.sources[envName]
+	for key, value := range values {
+		declaring := ""
+		if declaringKeys != nil {
+			declaring = declaringKeys[key]
 		}
-		defined = true
-		merged.Provider = env.Provider
-		merged.Project = env.Project
-		merged.Region = env.Region
-		merged.DefiningFile = file.path
-		values, refs, declaringKeys, err := factory.GetSecretsForEnvironmentWithCache(ctx, env, file.path, envName)
-		if err != nil {
-			return MergedEnvironment{}, fmt.Errorf("failed to resolve environment %q from %s: %w", envName, file.path, err)
+		typ, description := config.VariableMeta(*env, key, declaring)
+		itemKey := declaring
+		if itemKey == "" {
+			itemKey = key
 		}
-		for key, value := range values {
-			declaring := ""
-			if declaringKeys != nil {
-				declaring = declaringKeys[key]
-			}
-			typ, description := config.VariableMeta(*env, key, declaring)
-			itemKey := declaring
-			if itemKey == "" {
-				itemKey = key
-			}
-			item, ok := env.Env[itemKey]
-			if !ok {
-				item, ok = env.Env[key]
-			}
-			if !ok {
-				item = config.EnvItem{}
-			}
-			if item.Provider == "" {
-				item.Provider = env.Provider
-			}
-			if item.Project == "" {
-				item.Project = env.Project
-			}
-			if item.Region == "" {
-				item.Region = env.Region
-			}
-			item.EnvironmentVariable = itemKey
-			providerKey := ""
-			if refs != nil {
-				providerKey = refs[key]
-			}
-			merged.Vars[key] = MergedVariable{
-				Value:        value,
-				Type:         typ,
-				Description:  description,
-				SourceFile:   file.path,
-				DeclaringKey: itemKey,
-				ProviderKey:  providerKey,
-				Item:         item,
+		item, ok := env.Env[itemKey]
+		if !ok {
+			item, ok = env.Env[key]
+		}
+		if !ok {
+			item = config.EnvItem{}
+		}
+		if item.Provider == "" {
+			item.Provider = env.Provider
+		}
+		if item.Project == "" {
+			item.Project = env.Project
+		}
+		if item.Region == "" {
+			item.Region = env.Region
+		}
+		item.EnvironmentVariable = itemKey
+		providerKey := ""
+		if refs != nil {
+			providerKey = refs[key]
+		}
+		source := definingFile
+		if sources != nil {
+			if tracked := sources[itemKey]; tracked != "" {
+				source = tracked
+			} else if tracked := sources[key]; tracked != "" {
+				source = tracked
 			}
 		}
+		merged.Vars[key] = MergedVariable{
+			Value:        value,
+			Type:         typ,
+			Description:  description,
+			SourceFile:   source,
+			DeclaringKey: itemKey,
+			ProviderKey:  providerKey,
+			Item:         item,
+		}
 	}
-	if !defined {
-		return MergedEnvironment{}, fmt.Errorf("environment '%s' not found in configuration", envName)
-	}
-	_, merged.DefinedInClosest = closest.cfg.Environments[envName]
 	return merged, nil
 }
