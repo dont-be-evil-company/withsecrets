@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v6.0.2
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           # Need full history + all tags so we can diff against the previous release tag
           fetch-depth: 0
@@ -45,7 +45,7 @@ jobs:
           echo "Current tag: ${CURRENT}"
           echo "Previous tag: ${PREV:-<none>}"
 
-      - uses: dorny/paths-filter@v4.0.1
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: changes
         # Only diff when we have a previous tag to compare against
         if: steps.prev_tag.outputs.previous != ''
@@ -75,14 +75,14 @@ jobs:
           fi
 
       - if: steps.should_deploy.outputs.deploy == 'true'
-        uses: voidzero-dev/setup-vp@v1
+        uses: voidzero-dev/setup-vp@18364cd6654b7cbd8e66ce9e864c858e19681f28 # v1.23.1
         env:
           WS_SKIP_BINARY_DOWNLOAD: "1"
         with:
           node-version: 24
       - if: steps.should_deploy.outputs.deploy == 'true'
         name: Cache Vite-Plus dependencies
-        uses: actions/cache@v5.0.4
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.vite-plus
           key: web-vite-plus-${{ hashFiles('**/pnpm-lock.yaml') }}
@@ -109,12 +109,12 @@ jobs:
         uses: actions/configure-pages@v6.0.0
       - if: steps.should_deploy.outputs.deploy == 'true'
         name: Upload artifact
-        uses: actions/upload-pages-artifact@v4.0.0
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: "web/build"
       - if: steps.should_deploy.outputs.deploy == 'true'
         name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v5.0.0
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
