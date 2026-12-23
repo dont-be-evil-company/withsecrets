@@ -48,6 +48,54 @@ func TestConfigDefaultsSetAndClear(t *testing.T) {
 	}
 }
 
+func TestConfigDefaultsSetPreservesThrottleAndBackoff(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+
+	gc := &config.GlobalConfig{
+		Defaults: &config.DefaultsConfig{
+			Providers: map[string]config.ProviderDefaults{
+				"gcp": {
+					Regions: []string{"us-central1"},
+					Throttle: &config.ThrottleConfig{
+						Enabled:              true,
+						MaxRequestsPerSecond: 10,
+					},
+					Backoff: &config.BackoffConfig{
+						Enabled:    true,
+						MaxRetries: 5,
+					},
+				},
+			},
+		},
+	}
+	if err := config.SaveGlobalConfig(gc); err != nil {
+		t.Fatalf("save global config failed: %v", err)
+	}
+
+	_ = configDefaultsSetCmd.Flags().Set("provider", "gcp")
+	_ = configDefaultsSetCmd.Flags().Set("regions", "europe-west3")
+	_ = configDefaultsSetCmd.Flags().Set("clear", "false")
+	if err := configDefaultsSetCmd.RunE(configDefaultsSetCmd, []string{}); err != nil {
+		t.Fatalf("config defaults set failed: %v", err)
+	}
+
+	loaded, err := config.LoadGlobalConfig()
+	if err != nil {
+		t.Fatalf("load global config failed: %v", err)
+	}
+	pd := loaded.Defaults.Providers["gcp"]
+	if len(pd.Regions) != 1 || pd.Regions[0] != "europe-west3" {
+		t.Fatalf("unexpected regions after set: %#v", pd.Regions)
+	}
+	if pd.Throttle == nil || !pd.Throttle.Enabled || pd.Throttle.MaxRequestsPerSecond != 10 {
+		t.Fatalf("expected throttle to be preserved, got %#v", pd.Throttle)
+	}
+	if pd.Backoff == nil || !pd.Backoff.Enabled || pd.Backoff.MaxRetries != 5 {
+		t.Fatalf("expected backoff to be preserved, got %#v", pd.Backoff)
+	}
+}
+
 func TestConfigDefaultsSetRequiresProvider(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

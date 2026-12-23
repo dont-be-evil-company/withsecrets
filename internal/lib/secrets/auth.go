@@ -79,7 +79,9 @@ func TestGCPAuthorization(ctx context.Context, projectID string) (*Authorization
 	}
 
 	it := secretmanagerClient.ListSecrets(ctx, req)
-	secret, err := it.Next()
+	secret, err := callProvider(ctx, "gcp", func() (*secretmanagerpb.Secret, error) {
+		return it.Next()
+	})
 	if err == iterator.Done {
 		// No secrets found, but we have permissions (empty list is valid)
 		result.HasPermissions = true

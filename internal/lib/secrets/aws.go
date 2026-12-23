@@ -58,7 +58,9 @@ func (a *AWSSecretsManager) GetSecret(projectID, secretID string) (string, error
 		SecretId: aws.String(secretID),
 	}
 
-	result, err := a.client.GetSecretValue(a.ctx, input)
+	result, err := callProvider(a.ctx, "aws", func() (*secretsmanager.GetSecretValueOutput, error) {
+		return a.client.GetSecretValue(a.ctx, input)
+	})
 	if err != nil {
 		return "", fmt.Errorf("failed to get secret '%s': %w", secretID, err)
 	}
@@ -133,7 +135,9 @@ func (a *AWSSecretsManager) GetParameter(projectID, paramName string) (string, e
 		WithDecryption: aws.Bool(true),
 	}
 
-	result, err := a.ssmClient.GetParameter(a.ctx, input)
+	result, err := callProvider(a.ctx, "aws", func() (*ssm.GetParameterOutput, error) {
+		return a.ssmClient.GetParameter(a.ctx, input)
+	})
 	if err != nil {
 		return "", fmt.Errorf("failed to get parameter '%s': %w", paramName, err)
 	}
@@ -172,7 +176,9 @@ func (a *AWSSecretsManager) GetParametersByPath(projectID, paramPath string) (ma
 
 	paginator := ssm.NewGetParametersByPathPaginator(a.ssmClient, input)
 	for paginator.HasMorePages() {
-		page, err := paginator.NextPage(a.ctx)
+		page, err := callProvider(a.ctx, "aws", func() (*ssm.GetParametersByPathOutput, error) {
+			return paginator.NextPage(a.ctx)
+		})
 		if err != nil {
 			return nil, fmt.Errorf("failed to list parameters under '%s': %w", paramPath, err)
 		}
@@ -195,7 +201,9 @@ func (a *AWSSecretsManager) ListParameters() ([]string, error) {
 	var names []string
 	paginator := ssm.NewDescribeParametersPaginator(a.ssmClient, input)
 	for paginator.HasMorePages() {
-		page, err := paginator.NextPage(a.ctx)
+		page, err := callProvider(a.ctx, "aws", func() (*ssm.DescribeParametersOutput, error) {
+			return paginator.NextPage(a.ctx)
+		})
 		if err != nil {
 			return nil, fmt.Errorf("failed to list parameters: %w", err)
 		}
@@ -217,7 +225,9 @@ func (a *AWSSecretsManager) ListSecrets() ([]string, error) {
 	paginator := secretsmanager.NewListSecretsPaginator(a.client, input)
 
 	for paginator.HasMorePages() {
-		page, err := paginator.NextPage(a.ctx)
+		page, err := callProvider(a.ctx, "aws", func() (*secretsmanager.ListSecretsOutput, error) {
+			return paginator.NextPage(a.ctx)
+		})
 		if err != nil {
 			return nil, fmt.Errorf("failed to list secrets: %w", err)
 		}
@@ -243,7 +253,9 @@ func (a *AWSSecretsManager) CreateSecret(secretName, secretValue, description st
 		input.Description = aws.String(description)
 	}
 
-	_, err := a.client.CreateSecret(a.ctx, input)
+	_, err := callProvider(a.ctx, "aws", func() (*secretsmanager.CreateSecretOutput, error) {
+		return a.client.CreateSecret(a.ctx, input)
+	})
 	if err != nil {
 		return fmt.Errorf("failed to create secret '%s': %w", secretName, err)
 	}
@@ -258,7 +270,9 @@ func (a *AWSSecretsManager) UpdateSecret(secretName, secretValue string) error {
 		SecretString: aws.String(secretValue),
 	}
 
-	_, err := a.client.UpdateSecret(a.ctx, input)
+	_, err := callProvider(a.ctx, "aws", func() (*secretsmanager.UpdateSecretOutput, error) {
+		return a.client.UpdateSecret(a.ctx, input)
+	})
 	if err != nil {
 		return fmt.Errorf("failed to update secret '%s': %w", secretName, err)
 	}
@@ -276,7 +290,9 @@ func (a *AWSSecretsManager) DeleteSecret(secretName string, forceDelete bool) er
 		input.ForceDeleteWithoutRecovery = aws.Bool(true)
 	}
 
-	_, err := a.client.DeleteSecret(a.ctx, input)
+	_, err := callProvider(a.ctx, "aws", func() (*secretsmanager.DeleteSecretOutput, error) {
+		return a.client.DeleteSecret(a.ctx, input)
+	})
 	if err != nil {
 		return fmt.Errorf("failed to delete secret '%s': %w", secretName, err)
 	}
@@ -291,7 +307,9 @@ func (a *AWSSecretsManager) PutParameter(projectID, paramName, paramValue string
 		Value:     aws.String(paramValue),
 		Overwrite: aws.Bool(true),
 	}
-	_, err := a.ssmClient.PutParameter(a.ctx, input)
+	_, err := callProvider(a.ctx, "aws", func() (*ssm.PutParameterOutput, error) {
+		return a.ssmClient.PutParameter(a.ctx, input)
+	})
 	if err != nil {
 		return fmt.Errorf("failed to put parameter '%s': %w", paramName, err)
 	}
@@ -300,8 +318,10 @@ func (a *AWSSecretsManager) PutParameter(projectID, paramName, paramValue string
 
 // DeleteParameter deletes an SSM parameter.
 func (a *AWSSecretsManager) DeleteParameter(projectID, paramName string) error {
-	_, err := a.ssmClient.DeleteParameter(a.ctx, &ssm.DeleteParameterInput{
-		Name: aws.String(paramName),
+	_, err := callProvider(a.ctx, "aws", func() (*ssm.DeleteParameterOutput, error) {
+		return a.ssmClient.DeleteParameter(a.ctx, &ssm.DeleteParameterInput{
+			Name: aws.String(paramName),
+		})
 	})
 	if err != nil {
 		return fmt.Errorf("failed to delete parameter '%s': %w", paramName, err)

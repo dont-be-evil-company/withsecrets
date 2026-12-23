@@ -112,14 +112,18 @@ func (o *OpenBaoManager) readSecretData(projectID, secretID string) (map[string]
 	}
 
 	readPath := o.kvDataPath(secretPath)
-	secret, err := o.client.Logical().Read(readPath)
+	secret, err := callProvider(o.ctx, "openbao", func() (*vault.Secret, error) {
+		return o.client.Logical().Read(readPath)
+	})
 	if err != nil {
 		return nil, readPath, fmt.Errorf("failed to read secret '%s': %w", readPath, err)
 	}
 	if isVersionedKVPathError(secret) {
 		if alt, ok := insertKV2DataSegment(secretPath); ok && alt != readPath {
 			readPath = alt
-			secret, err = o.client.Logical().Read(readPath)
+			secret, err = callProvider(o.ctx, "openbao", func() (*vault.Secret, error) {
+				return o.client.Logical().Read(readPath)
+			})
 			if err != nil {
 				return nil, readPath, fmt.Errorf("failed to read secret '%s': %w", readPath, err)
 			}
@@ -146,7 +150,9 @@ func (o *OpenBaoManager) lookupKVMount(fullPath string) (kvMount, bool) {
 		return info, info.version != ""
 	}
 
-	secret, err := o.client.Logical().Read("sys/internal/ui/mounts/" + strings.Trim(fullPath, "/"))
+	secret, err := callProvider(o.ctx, "openbao", func() (*vault.Secret, error) {
+		return o.client.Logical().Read("sys/internal/ui/mounts/" + strings.Trim(fullPath, "/"))
+	})
 	if err != nil || secret == nil || secret.Data == nil {
 		return kvMount{}, false
 	}
@@ -335,7 +341,9 @@ func (o *OpenBaoManager) Close() error {
 // ListSecrets lists all available secrets in a given path (OpenBao-specific method)
 func (o *OpenBaoManager) ListSecrets(path string) ([]string, error) {
 	// List secrets at the specified path
-	secrets, err := o.client.Logical().List(path)
+	secrets, err := callProvider(o.ctx, "openbao", func() (*vault.Secret, error) {
+		return o.client.Logical().List(path)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to list secrets at path '%s': %w", path, err)
 	}
@@ -361,7 +369,9 @@ func (o *OpenBaoManager) ListSecrets(path string) ([]string, error) {
 
 // CreateSecret creates a new secret in OpenBao (OpenBao-specific method)
 func (o *OpenBaoManager) CreateSecret(path string, data map[string]interface{}) error {
-	_, err := o.client.Logical().Write(path, data)
+	_, err := callProvider(o.ctx, "openbao", func() (*vault.Secret, error) {
+		return o.client.Logical().Write(path, data)
+	})
 	if err != nil {
 		return fmt.Errorf("failed to create secret at path '%s': %w", path, err)
 	}
@@ -377,7 +387,9 @@ func (o *OpenBaoManager) UpdateSecret(path string, data map[string]interface{}) 
 
 // DeleteSecret deletes a secret from OpenBao (OpenBao-specific method)
 func (o *OpenBaoManager) DeleteSecret(path string) error {
-	_, err := o.client.Logical().Delete(path)
+	_, err := callProvider(o.ctx, "openbao", func() (*vault.Secret, error) {
+		return o.client.Logical().Delete(path)
+	})
 	if err != nil {
 		return fmt.Errorf("failed to delete secret at path '%s': %w", path, err)
 	}

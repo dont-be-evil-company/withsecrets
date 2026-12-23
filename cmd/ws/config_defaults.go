@@ -43,6 +43,12 @@ var configDefaultsGetCmd = &cobra.Command{
 			}
 			out["provider"] = provider
 			out["regions"] = pd.Regions
+			if pd.Throttle != nil {
+				out["throttle"] = pd.Throttle
+			}
+			if pd.Backoff != nil {
+				out["backoff"] = pd.Backoff
+			}
 		}
 
 		b, err := yaml.Marshal(out)
@@ -87,7 +93,9 @@ var configDefaultsSetCmd = &cobra.Command{
 					regions = append(regions, r)
 				}
 			}
-			gc.Defaults.Providers[provider] = config.ProviderDefaults{Regions: regions}
+			pd := gc.Defaults.Providers[provider]
+			pd.Regions = regions
+			gc.Defaults.Providers[provider] = pd
 		}
 
 		if err := config.SaveGlobalConfig(gc); err != nil {

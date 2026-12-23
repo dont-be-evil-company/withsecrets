@@ -36,7 +36,11 @@ export const SEARCH_EXTRAS: Record<string, Pick<SearchEntry, 'keywords'> & { exc
 			'secret-key',
 			'secret-path',
 			'inherits',
-			'config-merge-upwards'
+			'config-merge-upwards',
+			'throttle',
+			'backoff',
+			'maxRequestsPerSecond',
+			'retry'
 		]
 	}
 };

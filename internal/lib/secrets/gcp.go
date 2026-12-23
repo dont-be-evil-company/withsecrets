@@ -64,7 +64,9 @@ func (g *GCPSecretManager) GetSecret(projectID, secretID string) (string, error)
 		Name: name,
 	}
 
-	result, err := g.client.AccessSecretVersion(g.ctx, req)
+	result, err := callProvider(g.ctx, "gcp", func() (*secretmanagerpb.AccessSecretVersionResponse, error) {
+		return g.client.AccessSecretVersion(g.ctx, req)
+	})
 	if err != nil {
 		return "", fmt.Errorf("failed to access secret version: %w", err)
 	}
@@ -103,7 +105,9 @@ func (g *GCPSecretManager) GetSecretsByPath(projectID, secretPath string) (map[s
 
 	it := g.client.ListSecrets(g.ctx, req)
 	for {
-		secret, err := it.Next()
+		secret, err := callProvider(g.ctx, "gcp", func() (*secretmanagerpb.Secret, error) {
+			return it.Next()
+		})
 		if err == iterator.Done {
 			break
 		}
@@ -148,7 +152,9 @@ func (g *GCPSecretManager) SupportedLocations(projectID string) ([]string, error
 	it := g.client.ListLocations(g.ctx, &locationpb.ListLocationsRequest{Name: name})
 	locs := make([]string, 0, 32)
 	for {
-		loc, err := it.Next()
+		loc, err := callProvider(g.ctx, "gcp", func() (*locationpb.Location, error) {
+			return it.Next()
+		})
 		if err == iterator.Done {
 			break
 		}
@@ -190,7 +196,9 @@ func (g *GCPSecretManager) CreateSecret(secretName, secretValue, description str
 		createReq.Secret.Labels["description"] = description
 	}
 
-	_, err = g.client.CreateSecret(g.ctx, createReq)
+	_, err = callProvider(g.ctx, "gcp", func() (*secretmanagerpb.Secret, error) {
+		return g.client.CreateSecret(g.ctx, createReq)
+	})
 	if err != nil {
 		return fmt.Errorf("failed to create secret '%s': %w", secretName, err)
 	}
@@ -239,7 +247,9 @@ func (g *GCPSecretManager) UpdateSecret(secretName, secretValue string) error {
 			Data: []byte(secretValue),
 		},
 	}
-	_, err := g.client.AddSecretVersion(g.ctx, addReq)
+	_, err := callProvider(g.ctx, "gcp", func() (*secretmanagerpb.SecretVersion, error) {
+		return g.client.AddSecretVersion(g.ctx, addReq)
+	})
 	if err != nil {
 		return fmt.Errorf("failed to add secret version for '%s': %w", secretName, err)
 	}
@@ -256,7 +266,9 @@ func (g *GCPSecretManager) DeleteSecret(secretName string, forceDelete bool) err
 		Name: fmt.Sprintf("projects/%s/secrets/%s", g.projectID, secretName),
 		Etag: "",
 	}
-	err := g.client.DeleteSecret(g.ctx, req)
+	err := callProviderErr(g.ctx, "gcp", func() error {
+		return g.client.DeleteSecret(g.ctx, req)
+	})
 	if err != nil {
 		return fmt.Errorf("failed to delete secret '%s': %w", secretName, err)
 	}

@@ -11,6 +11,13 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+const (
+	defaultThrottleMaxRequestsPerSecond = 10
+	defaultBackoffMaxRetries            = 5
+	defaultBackoffMinDelay              = time.Second
+	defaultBackoffMaxDelay              = 30 * time.Second
+)
+
 // GlobalConfig represents the global ws configuration
 type GlobalConfig struct {
 	Cache    cache.CacheConfig `yaml:"cache"`
@@ -22,7 +29,95 @@ type DefaultsConfig struct {
 }
 
 type ProviderDefaults struct {
-	Regions []string `yaml:"regions,omitempty"`
+	Regions  []string        `yaml:"regions,omitempty"`
+	Throttle *ThrottleConfig `yaml:"throttle,omitempty"`
+	Backoff  *BackoffConfig  `yaml:"backoff,omitempty"`
+}
+
+// ThrottleConfig limits provider request rate when enabled.
+type ThrottleConfig struct {
+	Enabled              bool `yaml:"enabled"`
+	MaxRequestsPerSecond int  `yaml:"maxRequestsPerSecond,omitempty"`
+}
+
+// BackoffConfig retries transient provider failures when enabled.
+type BackoffConfig struct {
+	Enabled    bool           `yaml:"enabled"`
+	MaxRetries int            `yaml:"maxRetries"`
+	MinDelay   ConfigDuration `yaml:"minDelay,omitempty"`
+	MaxDelay   ConfigDuration `yaml:"maxDelay,omitempty"`
+
+	maxRetriesSet bool
+}
+
+// ConfigDuration is a YAML duration that accepts the same strings as cache TTL.
+type ConfigDuration time.Duration
+
+func (d ConfigDuration) Duration() time.Duration {
+	return time.Duration(d)
+}
+
+func (d *ConfigDuration) UnmarshalYAML(value *yaml.Node) error {
+	var raw interface{}
+	if err := value.Decode(&raw); err != nil {
+		return err
+	}
+	duration, _, err := cache.ParseDuration(raw)
+	if err != nil {
+		return err
+	}
+	*d = ConfigDuration(duration)
+	return nil
+}
+
+func (d ConfigDuration) MarshalYAML() (interface{}, error) {
+	if d == 0 {
+		return nil, nil
+	}
+	return time.Duration(d).String(), nil
+}
+
+func (b *BackoffConfig) UnmarshalYAML(value *yaml.Node) error {
+	type rawBackoff struct {
+		Enabled    bool            `yaml:"enabled"`
+		MaxRetries *int            `yaml:"maxRetries"`
+		MinDelay   *ConfigDuration `yaml:"minDelay"`
+		MaxDelay   *ConfigDuration `yaml:"maxDelay"`
+	}
+
+	var raw rawBackoff
+	if err := value.Decode(&raw); err != nil {
+		return err
+	}
+
+	b.Enabled = raw.Enabled
+	if raw.MaxRetries != nil {
+		b.MaxRetries = *raw.MaxRetries
+		b.maxRetriesSet = true
+	}
+	if raw.MinDelay != nil {
+		b.MinDelay = *raw.MinDelay
+	}
+	if raw.MaxDelay != nil {
+		b.MaxDelay = *raw.MaxDelay
+	}
+	return nil
+}
+
+func (b BackoffConfig) MarshalYAML() (interface{}, error) {
+	out := map[string]interface{}{
+		"enabled": b.Enabled,
+	}
+	if b.Enabled || b.maxRetriesSet || b.MaxRetries != 0 {
+		out["maxRetries"] = b.MaxRetries
+	}
+	if b.MinDelay != 0 {
+		out["minDelay"] = b.MinDelay.Duration().String()
+	}
+	if b.MaxDelay != 0 {
+		out["maxDelay"] = b.MaxDelay.Duration().String()
+	}
+	return out, nil
 }
 
 // UnmarshalYAML implements custom YAML unmarshaling for GlobalConfig
@@ -65,7 +160,61 @@ func (g *GlobalConfig) UnmarshalYAML(value *yaml.Node) error {
 		}
 	}
 
+	if err := normalizeProviderDefaults(raw.Defaults); err != nil {
+		return err
+	}
 	g.Defaults = raw.Defaults
+
+	return nil
+}
+
+func normalizeProviderDefaults(defaults *DefaultsConfig) error {
+	if defaults == nil || defaults.Providers == nil {
+		return nil
+	}
+	for name, pd := range defaults.Providers {
+		if err := normalizeProviderDefault(&pd); err != nil {
+			return fmt.Errorf("defaults.providers.%s: %w", name, err)
+		}
+		defaults.Providers[name] = pd
+	}
+	return nil
+}
+
+func normalizeProviderDefault(pd *ProviderDefaults) error {
+	if pd.Throttle != nil && pd.Throttle.Enabled {
+		if pd.Throttle.MaxRequestsPerSecond == 0 {
+			pd.Throttle.MaxRequestsPerSecond = defaultThrottleMaxRequestsPerSecond
+		}
+		if pd.Throttle.MaxRequestsPerSecond <= 0 {
+			return fmt.Errorf("throttle.maxRequestsPerSecond must be greater than 0")
+		}
+	}
+
+	if pd.Backoff != nil && pd.Backoff.Enabled {
+		if !pd.Backoff.maxRetriesSet {
+			pd.Backoff.MaxRetries = defaultBackoffMaxRetries
+			pd.Backoff.maxRetriesSet = true
+		}
+		if pd.Backoff.MinDelay == 0 {
+			pd.Backoff.MinDelay = ConfigDuration(defaultBackoffMinDelay)
+		}
+		if pd.Backoff.MaxDelay == 0 {
+			pd.Backoff.MaxDelay = ConfigDuration(defaultBackoffMaxDelay)
+		}
+		if pd.Backoff.MaxRetries < 0 {
+			return fmt.Errorf("backoff.maxRetries must be greater than or equal to 0")
+		}
+		if pd.Backoff.MinDelay.Duration() <= 0 {
+			return fmt.Errorf("backoff.minDelay must be greater than 0")
+		}
+		if pd.Backoff.MaxDelay.Duration() <= 0 {
+			return fmt.Errorf("backoff.maxDelay must be greater than 0")
+		}
+		if pd.Backoff.MinDelay.Duration() > pd.Backoff.MaxDelay.Duration() {
+			return fmt.Errorf("backoff.minDelay must be less than or equal to backoff.maxDelay")
+		}
+	}
 
 	return nil
 }
@@ -169,4 +318,28 @@ func GetCacheDir() (string, error) {
 	}
 
 	return cacheDir, nil
+}
+
+// ProviderThrottle returns the throttle settings for a provider, or a disabled config.
+func (g *GlobalConfig) ProviderThrottle(provider string) ThrottleConfig {
+	if g == nil || g.Defaults == nil || g.Defaults.Providers == nil {
+		return ThrottleConfig{}
+	}
+	pd, ok := g.Defaults.Providers[provider]
+	if !ok || pd.Throttle == nil {
+		return ThrottleConfig{}
+	}
+	return *pd.Throttle
+}
+
+// ProviderBackoff returns the backoff settings for a provider, or a disabled config.
+func (g *GlobalConfig) ProviderBackoff(provider string) BackoffConfig {
+	if g == nil || g.Defaults == nil || g.Defaults.Providers == nil {
+		return BackoffConfig{}
+	}
+	pd, ok := g.Defaults.Providers[provider]
+	if !ok || pd.Backoff == nil {
+		return BackoffConfig{}
+	}
+	return *pd.Backoff
 }

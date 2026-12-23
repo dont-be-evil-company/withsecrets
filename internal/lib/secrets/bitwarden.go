@@ -29,7 +29,9 @@ func NewBitwardenManager(ctx context.Context, projectID string) (*BitwardenManag
 		return nil, fmt.Errorf("failed to create Bitwarden client: %w", err)
 	}
 
-	if err := client.AccessTokenLogin(creds.accessToken, creds.stateFile); err != nil {
+	if err := callProviderErr(ctx, "bitwarden", func() error {
+		return client.AccessTokenLogin(creds.accessToken, creds.stateFile)
+	}); err != nil {
 		client.Close()
 		return nil, fmt.Errorf("failed to authenticate with Bitwarden: %w", err)
 	}
@@ -43,7 +45,9 @@ func NewBitwardenManager(ctx context.Context, projectID string) (*BitwardenManag
 // GetSecret retrieves a single secret from Bitwarden by its ID.
 // projectID is ignored because Bitwarden secrets are addressed by ID.
 func (b *BitwardenManager) GetSecret(projectID, secretID string) (string, error) {
-	secret, err := b.client.Secrets().Get(secretID)
+	secret, err := callProvider(b.ctx, "bitwarden", func() (*sdk.SecretResponse, error) {
+		return b.client.Secrets().Get(secretID)
+	})
 	if err != nil {
 		return "", fmt.Errorf("failed to get Bitwarden secret '%s': %w", secretID, err)
 	}
@@ -107,7 +111,9 @@ func TestBitwardenAuthorization(ctx context.Context, projectID string) (*Authori
 	}
 	defer client.Close()
 
-	if err := client.AccessTokenLogin(creds.accessToken, creds.stateFile); err != nil {
+	if err := callProviderErr(ctx, "bitwarden", func() error {
+		return client.AccessTokenLogin(creds.accessToken, creds.stateFile)
+	}); err != nil {
 		result.Authenticated = false
 		result.ErrorMessage = fmt.Sprintf("Failed to authenticate with Bitwarden: %v", err)
 		result.CredentialsInfo = "Access token login failed."
@@ -122,7 +128,9 @@ func TestBitwardenAuthorization(ctx context.Context, projectID string) (*Authori
 		return result, nil
 	}
 
-	secrets, err := client.Secrets().List(projectID)
+	secrets, err := callProvider(ctx, "bitwarden", func() (*sdk.SecretIdentifiersResponse, error) {
+		return client.Secrets().List(projectID)
+	})
 	if err != nil {
 		result.HasPermissions = false
 		result.ErrorMessage = fmt.Sprintf("Authenticated, but could not list Bitwarden secrets: %v", err)

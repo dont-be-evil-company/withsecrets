@@ -64,7 +64,9 @@ func NewAzureKeyVaultManager(ctx context.Context, vaultURL string, tenantID stri
 // Note: In Azure, projectID is not used, but we keep the interface consistent
 func (a *AzureKeyVaultManager) GetSecret(projectID, secretID string) (string, error) {
 	// Get the secret value
-	resp, err := a.client.GetSecret(a.ctx, secretID, "", nil)
+	resp, err := callProvider(a.ctx, "azure", func() (azsecrets.GetSecretResponse, error) {
+		return a.client.GetSecret(a.ctx, secretID, "", nil)
+	})
 	if err != nil {
 		return "", fmt.Errorf("failed to get secret '%s': %w", secretID, err)
 	}
@@ -136,7 +138,9 @@ func (a *AzureKeyVaultManager) ListSecrets() ([]string, error) {
 	// List all secrets
 	pager := a.client.NewListSecretPropertiesPager(nil)
 	for pager.More() {
-		page, err := pager.NextPage(a.ctx)
+		page, err := callProvider(a.ctx, "azure", func() (azsecrets.ListSecretPropertiesResponse, error) {
+			return pager.NextPage(a.ctx)
+		})
 		if err != nil {
 			return nil, fmt.Errorf("failed to list secrets: %w", err)
 		}
@@ -165,7 +169,9 @@ func (a *AzureKeyVaultManager) CreateSecret(secretName, secretValue, description
 	}
 
 	// Create the secret
-	_, err := a.client.SetSecret(a.ctx, secretName, parameters, nil)
+	_, err := callProvider(a.ctx, "azure", func() (azsecrets.SetSecretResponse, error) {
+		return a.client.SetSecret(a.ctx, secretName, parameters, nil)
+	})
 	if err != nil {
 		return fmt.Errorf("failed to create secret '%s': %w", secretName, err)
 	}
@@ -176,9 +182,11 @@ func (a *AzureKeyVaultManager) CreateSecret(secretName, secretValue, description
 // UpdateSecret updates an existing secret in Azure Key Vault (Azure-specific method)
 func (a *AzureKeyVaultManager) UpdateSecret(secretName, secretValue string) error {
 	// Update the secret
-	_, err := a.client.SetSecret(a.ctx, secretName, azsecrets.SetSecretParameters{
-		Value: &secretValue,
-	}, nil)
+	_, err := callProvider(a.ctx, "azure", func() (azsecrets.SetSecretResponse, error) {
+		return a.client.SetSecret(a.ctx, secretName, azsecrets.SetSecretParameters{
+			Value: &secretValue,
+		}, nil)
+	})
 	if err != nil {
 		return fmt.Errorf("failed to update secret '%s': %w", secretName, err)
 	}
@@ -189,14 +197,18 @@ func (a *AzureKeyVaultManager) UpdateSecret(secretName, secretValue string) erro
 // DeleteSecret deletes a secret from Azure Key Vault (Azure-specific method)
 func (a *AzureKeyVaultManager) DeleteSecret(secretName string, forceDelete bool) error {
 	// Delete the secret
-	_, err := a.client.DeleteSecret(a.ctx, secretName, nil)
+	_, err := callProvider(a.ctx, "azure", func() (azsecrets.DeleteSecretResponse, error) {
+		return a.client.DeleteSecret(a.ctx, secretName, nil)
+	})
 	if err != nil {
 		return fmt.Errorf("failed to delete secret '%s': %w", secretName, err)
 	}
 
 	// If force delete is requested, purge the secret immediately
 	if forceDelete {
-		_, err = a.client.PurgeDeletedSecret(a.ctx, secretName, nil)
+		_, err = callProvider(a.ctx, "azure", func() (azsecrets.PurgeDeletedSecretResponse, error) {
+			return a.client.PurgeDeletedSecret(a.ctx, secretName, nil)
+		})
 		if err != nil {
 			return fmt.Errorf("failed to purge deleted secret '%s': %w", secretName, err)
 		}

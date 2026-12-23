@@ -802,6 +802,49 @@ production:
 
 				<ClickableHeadline
 					level={2}
+					id="withsecrets-global-config-throttle-backoff"
+					className="text-3xl font-bold mb-6 mt-6">Throttle and backoff</ClickableHeadline
+				>
+				<div class="card bg-base-200">
+					<div class="card-body">
+						<p class="mb-4">
+							Request throttling and retry backoff are optional and off by default. Configure them
+							per provider in the global user config at
+							<code>~/.config/withsecrets/config.yaml</code>.
+						</p>
+						<CodeBlock
+							lang="yaml"
+							code={`# yaml-language-server: $schema=https://withsecrets.com/ws-global.schema.json
+---
+defaults:
+  providers:
+    gcp:
+      throttle:
+        enabled: true
+        maxRequestsPerSecond: 10
+      backoff:
+        enabled: true
+        maxRetries: 5
+        minDelay: 1s
+        maxDelay: 30s
+`}
+						/>
+						<p class="mb-4">
+							When <code>throttle.enabled</code> is true, withsecrets limits that provider to
+							<code>maxRequestsPerSecond</code> requests. When <code>backoff.enabled</code> is true,
+							transient failures such as rate limits and temporary service errors are retried with
+							exponential delay between <code>minDelay</code> and <code>maxDelay</code>. Permanent
+							errors such as missing secrets or permission failures are not retried.
+						</p>
+						<p class="mb-4">
+							The same keys work for other remote providers such as <code>aws</code>,
+							<code>azure</code>, <code>openbao</code>, and <code>bitwarden</code>.
+						</p>
+					</div>
+				</div>
+
+				<ClickableHeadline
+					level={2}
 					id="withsecrets-global-config-cache"
 					className="text-3xl font-bold mb-6 mt-6">Cache</ClickableHeadline
 				>

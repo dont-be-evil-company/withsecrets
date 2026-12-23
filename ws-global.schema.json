@@ -27,7 +27,7 @@
       ]
     },
     "defaults": {
-      "description": "Optional defaults used to pre-fill CLI/TUI prompts.",
+      "description": "Optional defaults used to pre-fill CLI/TUI prompts and to configure per-provider request throttle and backoff.",
       "type": "object",
       "properties": {
         "providers": {
@@ -40,6 +40,52 @@
                 "description": "Default regions/locations for this provider.",
                 "type": "array",
                 "items": { "type": "string" }
+              },
+              "throttle": {
+                "description": "Optional request-rate limit for this provider. Off unless enabled is true.",
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "description": "Enable request throttling for this provider. Default is false.",
+                    "type": "boolean"
+                  },
+                  "maxRequestsPerSecond": {
+                    "description": "Maximum provider requests per second when throttle is enabled. Defaults to 10.",
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  }
+                },
+                "additionalProperties": false
+              },
+              "backoff": {
+                "description": "Optional retry backoff for transient provider failures. Off unless enabled is true.",
+                "type": "object",
+                "properties": {
+                  "enabled": {
+                    "description": "Enable retry backoff for this provider. Default is false.",
+                    "type": "boolean"
+                  },
+                  "maxRetries": {
+                    "description": "Number of retries after the first failed attempt. Defaults to 5.",
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "minDelay": {
+                    "description": "Minimum delay between retries. Defaults to 1s.",
+                    "oneOf": [
+                      { "type": "number" },
+                      { "type": "string", "pattern": "^(\\d+(?:\\.\\d+)?(ns|us|µs|ms|s|m|h)|\\d+(?:\\.\\d+)?[smhdwy]|\\d+)$" }
+                    ]
+                  },
+                  "maxDelay": {
+                    "description": "Maximum delay between retries. Defaults to 30s.",
+                    "oneOf": [
+                      { "type": "number" },
+                      { "type": "string", "pattern": "^(\\d+(?:\\.\\d+)?(ns|us|µs|ms|s|m|h)|\\d+(?:\\.\\d+)?[smhdwy]|\\d+)$" }
+                    ]
+                  }
+                },
+                "additionalProperties": false
               }
             },
             "additionalProperties": true
