@@ -10,7 +10,7 @@
       "oneOf": [
         { "type": "boolean" },
         { "type": "number" },
-        { "type": "string", "pattern": "^(\\d+(?:\\.\\d+)?[smhdwy]|\\d+)$" },
+        { "type": "string", "pattern": "^(?:\\d+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?[dwy]|(?:[-+]?(?:\\d+(?:\\.\\d+)?(?:ns|us|µs|μs|ms|s|m|h))+))$" },
         {
           "type": "object",
           "properties": {
@@ -18,7 +18,7 @@
             "ttl": {
               "oneOf": [
                 { "type": "number" },
-                { "type": "string", "pattern": "^(\\d+(?:\\.\\d+)?[smhdwy]|\\d+)$" }
+                { "type": "string", "pattern": "^(?:\\d+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?[dwy]|(?:[-+]?(?:\\d+(?:\\.\\d+)?(?:ns|us|µs|μs|ms|s|m|h))+))$" }
               ]
             }
           },
@@ -74,14 +74,14 @@
                     "description": "Minimum delay between retries. Defaults to 1s.",
                     "oneOf": [
                       { "type": "number" },
-                      { "type": "string", "pattern": "^(\\d+(?:\\.\\d+)?(ns|us|µs|ms|s|m|h)|\\d+(?:\\.\\d+)?[smhdwy]|\\d+)$" }
+                      { "type": "string", "pattern": "^(?:\\d+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?[dwy]|(?:[-+]?(?:\\d+(?:\\.\\d+)?(?:ns|us|µs|μs|ms|s|m|h))+))$" }
                     ]
                   },
                   "maxDelay": {
                     "description": "Maximum delay between retries. Defaults to 30s.",
                     "oneOf": [
                       { "type": "number" },
-                      { "type": "string", "pattern": "^(\\d+(?:\\.\\d+)?(ns|us|µs|ms|s|m|h)|\\d+(?:\\.\\d+)?[smhdwy]|\\d+)$" }
+                      { "type": "string", "pattern": "^(?:\\d+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?[dwy]|(?:[-+]?(?:\\d+(?:\\.\\d+)?(?:ns|us|µs|μs|ms|s|m|h))+))$" }
                     ]
                   }
                 },

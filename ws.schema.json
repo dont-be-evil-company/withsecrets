@@ -44,7 +44,7 @@
           "oneOf": [
             { "type": "boolean" },
             { "type": "number" },
-            { "type": "string", "pattern": "^(\\d+(?:\\.\\d+)?[smhdwy]|\\d+)$" }
+            { "type": "string", "pattern": "^(?:\\d+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?[dwy]|(?:[-+]?(?:\\d+(?:\\.\\d+)?(?:ns|us|µs|μs|ms|s|m|h))+))$" }
           ]
         },
         "env": {
