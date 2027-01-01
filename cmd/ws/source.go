@@ -91,8 +91,12 @@ func runSource() error {
 		values[key] = variable.Value
 	}
 	previous, _ := shell.DecodeKeys(os.Getenv(shell.SourcedKeysVar))
-	fmt.Fprint(os.Stdout, shell.ExportScript(kind, values, previous))
-	return nil
+	script, err := shell.ExportScript(kind, values, previous)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprint(os.Stdout, script)
+	return err
 }
 
 func runUnsource() error {
@@ -111,6 +115,10 @@ func runUnsource() error {
 			keys = append(keys, key)
 		}
 	}
-	fmt.Fprint(os.Stdout, shell.UnsetScript(kind, keys))
-	return nil
+	script, err := shell.UnsetScript(kind, keys)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprint(os.Stdout, script)
+	return err
 }

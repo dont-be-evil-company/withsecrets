@@ -1,6 +1,7 @@
 package ws
 
 import (
+	"encoding/base64"
 	"io"
 	"os"
 	"path/filepath"
@@ -218,4 +219,51 @@ func captureStdout(t *testing.T, fn func() error) string {
 	require.NoError(t, r.Close())
 	require.NoError(t, runErr)
 	return string(output)
+}
+
+// Exercise the actual commands and assert errors never leave executable stdout.
+func TestShellCommandsRejectInvalidEnvNames(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ws.yaml")
+	writeConfig := func(name string) {
+		t.Helper()
+		require.NoError(t, os.WriteFile(path, []byte("default:\n  provider: local\n  env:\n    A_VALID:\n      value: ok\n    "+name+":\n      value: harmless\n"), 0o600))
+	}
+	t.Cleanup(func() {
+		sourceEnvironment, sourceConfigFile, sourceShell = "default", "", "auto"
+		unsourceEnvironment, unsourceConfigFile, unsourceShell = "default", "", "auto"
+		showEnvironment, showConfigFile, showOutput = "default", "", "dotenv"
+		showSensitive = false
+		configMergeUpwards = "infinity"
+	})
+	sourceEnvironment, sourceConfigFile, sourceShell = "default", path, "bash"
+	unsourceEnvironment, unsourceConfigFile, unsourceShell = "default", path, "bash"
+	showEnvironment, showConfigFile, showOutput = "default", path, "shell"
+	showSensitive = false
+	configMergeUpwards = "0"
+	t.Setenv(shell.SourcedKeysVar, "")
+	check := func(run func() error) {
+		t.Helper()
+		var runErr error
+		out := captureStdout(t, func() error {
+			runErr = run()
+			return nil
+		})
+		require.ErrorContains(t, runErr, "invalid environment variable name")
+		require.Empty(t, out)
+	}
+
+	writeConfig("'X;Y'")
+	check(runSource)
+	check(runUnsource)
+	check(func() error { return runShowCommand(nil, false) })
+
+	// Simulate a previously stored name from an older client or tampered marker.
+	writeConfig("lowerCase_123")
+	t.Setenv(shell.SourcedKeysVar, "1:"+base64.RawStdEncoding.EncodeToString([]byte("A_VALID\nX;Y")))
+	check(runSource)
+	check(runUnsource)
+
+	t.Setenv(shell.SourcedKeysVar, "")
+	out := captureStdout(t, func() error { return runShowCommand(nil, false) })
+	require.Equal(t, "export A_VALID='ok'\nexport lowerCase_123='harmless'\n", out)
 }
