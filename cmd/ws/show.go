@@ -10,6 +10,7 @@ import (
 
 	"github.com/dont-be-evil-company/withsecrets/v2/internal/lib/log"
 	"github.com/dont-be-evil-company/withsecrets/v2/internal/lib/secrets"
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/shell"
 	"github.com/spf13/cobra"
 )
 
@@ -140,10 +141,12 @@ func runShowCommand(patterns []string, listEnvironments bool) error {
 			fmt.Printf("%s=%s\n", key, displaySecrets[key])
 		}
 	case "shell":
-		for _, key := range getSortedKeys(displaySecrets) {
-			escaped := strings.ReplaceAll(displaySecrets[key], "'", "'\\''")
-			fmt.Printf("export %s='%s'\n", key, escaped)
+		script, err := shell.ExportAssignments(shell.Sh, displaySecrets)
+		if err != nil {
+			return err
 		}
+		_, err = fmt.Print(script)
+		return err
 	case "json":
 		payload, err := json.MarshalIndent(displaySecrets, "", "  ")
 		if err != nil {

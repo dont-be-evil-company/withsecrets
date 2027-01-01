@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/envname"
 )
 
 // Kind is a shell dialect for export and unset scripts.
@@ -72,25 +74,54 @@ func Detect() Kind {
 	return Sh
 }
 
+// ExportAssignments renders only assignments (without source tracking).
+// Invalid names fail closed: no partial script is returned.
+func ExportAssignments(kind Kind, vars map[string]string) (string, error) {
+	keys := make([]string, 0, len(vars))
+	for key := range vars {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+
+	var b strings.Builder
+	for _, key := range keys {
+		line, err := exportLine(kind, key, vars[key])
+		if err != nil {
+			return "", err
+		}
+		b.WriteString(line)
+		b.WriteByte('\n')
+	}
+	return b.String(), nil
+}
+
 // ExportScript prints assignments for vars and unsets names that a previous
 // source recorded but this one no longer exports. It also records the new names
-// in SourcedKeysVar.
-func ExportScript(kind Kind, vars map[string]string, previous []string) string {
-	current := make([]string, 0, len(vars))
-	for key := range vars {
-		if key == SourcedKeysVar || key == "" {
+// in SourcedKeysVar. Invalid names return an error and no script.
+func ExportScript(kind Kind, vars map[string]string, previous []string) (string, error) {
+	current := make(map[string]string, len(vars))
+	keys := make([]string, 0, len(vars))
+	for key, value := range vars {
+		if key == SourcedKeysVar {
 			continue
 		}
-		current = append(current, key)
+		current[key] = value
+		keys = append(keys, key)
 	}
-	sort.Strings(current)
+	assignments, err := ExportAssignments(kind, current)
+	if err != nil {
+		return "", err
+	}
 
 	dropped := make([]string, 0)
 	for _, key := range previous {
-		if key == "" || key == SourcedKeysVar {
+		if err := envname.Validate(key); err != nil {
+			return "", fmt.Errorf("invalid sourced-key metadata: %w", err)
+		}
+		if key == SourcedKeysVar {
 			continue
 		}
-		if _, ok := vars[key]; !ok {
+		if _, ok := current[key]; !ok {
 			dropped = append(dropped, key)
 		}
 	}
@@ -98,35 +129,49 @@ func ExportScript(kind Kind, vars map[string]string, previous []string) string {
 
 	var b strings.Builder
 	for _, key := range dropped {
-		b.WriteString(unsetLine(kind, key))
+		line, err := unsetLine(kind, key)
+		if err != nil {
+			return "", err
+		}
+		b.WriteString(line)
 		b.WriteByte('\n')
 	}
-	for _, key := range current {
-		b.WriteString(exportLine(kind, key, vars[key]))
-		b.WriteByte('\n')
+	b.WriteString(assignments)
+	marker, err := exportLine(kind, SourcedKeysVar, EncodeKeys(keys))
+	if err != nil {
+		return "", err
 	}
-	b.WriteString(exportLine(kind, SourcedKeysVar, EncodeKeys(current)))
+	b.WriteString(marker)
 	b.WriteByte('\n')
-	return b.String()
+	return b.String(), nil
 }
 
 // UnsetScript prints commands that remove keys and the sourced-name marker.
-func UnsetScript(kind Kind, keys []string) string {
+// Invalid names return an error and no script.
+func UnsetScript(kind Kind, keys []string) (string, error) {
 	sorted := append([]string(nil), keys...)
 	sort.Strings(sorted)
 	var b strings.Builder
 	seen := map[string]bool{}
 	for _, key := range sorted {
-		if key == "" || key == SourcedKeysVar || seen[key] {
+		if key == SourcedKeysVar || seen[key] {
 			continue
 		}
 		seen[key] = true
-		b.WriteString(unsetLine(kind, key))
+		line, err := unsetLine(kind, key)
+		if err != nil {
+			return "", err
+		}
+		b.WriteString(line)
 		b.WriteByte('\n')
 	}
-	b.WriteString(unsetLine(kind, SourcedKeysVar))
+	marker, err := unsetLine(kind, SourcedKeysVar)
+	if err != nil {
+		return "", err
+	}
+	b.WriteString(marker)
 	b.WriteByte('\n')
-	return b.String()
+	return b.String(), nil
 }
 
 // EncodeKeys serializes names for SourcedKeysVar.
@@ -164,29 +209,35 @@ func DecodeKeys(raw string) (keys []string, ok bool) {
 	return out, true
 }
 
-func exportLine(kind Kind, key, value string) string {
+func exportLine(kind Kind, key, value string) (string, error) {
+	if err := envname.Validate(key); err != nil {
+		return "", err
+	}
 	switch kind {
 	case Fish:
-		return "set -gx " + key + " " + quoteFish(value)
+		return "set -gx " + key + " " + quoteFish(value), nil
 	case PowerShell:
-		return "$env:" + key + " = " + quotePowerShell(value)
+		return "$env:" + key + " = " + quotePowerShell(value), nil
 	case Cmd:
-		return "set \"" + key + "=" + escapeCmd(value) + "\""
+		return "set \"" + key + "=" + escapeCmd(value) + "\"", nil
 	default:
-		return "export " + key + "=" + quotePOSIX(value)
+		return "export " + key + "=" + quotePOSIX(value), nil
 	}
 }
 
-func unsetLine(kind Kind, key string) string {
+func unsetLine(kind Kind, key string) (string, error) {
+	if err := envname.Validate(key); err != nil {
+		return "", err
+	}
 	switch kind {
 	case Fish:
-		return "set -e " + key
+		return "set -e " + key, nil
 	case PowerShell:
-		return "Remove-Item -ErrorAction SilentlyContinue -Path Env:" + key
+		return "Remove-Item -ErrorAction SilentlyContinue -Path Env:" + key, nil
 	case Cmd:
-		return "set \"" + key + "=\""
+		return "set \"" + key + "=\"", nil
 	default:
-		return "unset " + key
+		return "unset " + key, nil
 	}
 }
 

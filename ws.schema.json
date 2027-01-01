@@ -51,7 +51,7 @@
           "description": "Mapping of environment variable name to configuration object. Use \"*\" with secret-path or param-path to inject path suffixes as env vars without a prefix.",
           "type": "object",
           "patternProperties": {
-            "^[A-Z0-9_]+$": {
+            "^[A-Za-z_][A-Za-z0-9_]*$": {
               "type": "object",
               "properties": {
                 "secret-key": { "type": "string" },
@@ -198,7 +198,7 @@
             "properties": {
               "env": {
                 "patternProperties": {
-                  "^[A-Z0-9_]+$": {
+                  "^[A-Za-z_][A-Za-z0-9_]*$": {
                     "allOf": [
                       {
                         "if": { "not": { "required": ["provider"] } },
@@ -233,7 +233,7 @@
             "properties": {
               "env": {
                 "patternProperties": {
-                  "^[A-Z0-9_]+$": {
+                  "^[A-Za-z_][A-Za-z0-9_]*$": {
                     "not": {
                       "anyOf": [{ "required": ["param-key"] }, { "required": ["param-path"] }]
                     }
@@ -260,7 +260,7 @@
             "properties": {
               "env": {
                 "patternProperties": {
-                  "^[A-Z0-9_]+$": {
+                  "^[A-Za-z_][A-Za-z0-9_]*$": {
                     "if": { "not": { "required": ["provider"] } },
                     "then": { "not": { "required": ["field"] } }
                   }

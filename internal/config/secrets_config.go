@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/dont-be-evil-company/withsecrets/v2/internal/envname"
 	"github.com/dont-be-evil-company/withsecrets/v2/internal/lib/cache"
 	"github.com/dont-be-evil-company/withsecrets/v2/internal/lib/log"
 	"gopkg.in/yaml.v3"
@@ -822,7 +823,12 @@ func validateConfig(config *SecretsConfig) error {
 		idx := 0
 		for envVarName, envItem := range env.Env {
 			idx++
-			// name is the environment variable
+			// "*" is a bulk-loading directive, never an exported identifier.
+			if envVarName != "*" {
+				if err := envname.Validate(envVarName); err != nil {
+					return fmt.Errorf("environment %q: %w", envName, err)
+				}
+			}
 
 			// Exactly one of secret-key, secret-path, param-key, param-path, or value
 			secretFields := 0
